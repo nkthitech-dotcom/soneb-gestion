@@ -1447,11 +1447,11 @@ class SonebApp extends React.Component {
       + '</div>';
   }
 
-  cachetBloc(label) {
+  cachetBloc() {
     const img = this.state.cachet
-      ? '<img src="' + this.state.cachet + '" alt="Cachet SONEB" style="display:block;width:230px;height:auto;margin:4px auto 0;">'
-      : '<div style="height:120px;"></div>';
-    return '<div style="border-top:1px solid #94a3b8;width:250px;text-align:center;padding-top:6px;font-size:11px;color:#475569;page-break-inside:avoid;break-inside:avoid;">' + label + img + '</div>';
+      ? '<img src="' + this.state.cachet + '" alt="Cachet SONEB" style="display:block;width:230px;height:auto;">'
+      : '';
+    return '<div style="width:250px;display:flex;justify-content:center;page-break-inside:avoid;break-inside:avoid;">' + img + '</div>';
   }
 
   choisirCachet() {
@@ -2899,7 +2899,7 @@ class SonebApp extends React.Component {
       +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')
       +'<table><thead><tr><th style="width:100px;">DATE</th><th class="r" style="width:90px;">Qté</th><th>Désignation</th><th class="r" style="width:95px;">P.U MRU</th><th class="r" style="width:105px;">P.T/MRU</th></tr></thead><tbody>'+lignes+blanks+'</tbody><tfoot><tr class="tf"><td colspan="4" class="r" style="padding-right:14px;">TOTAL HT</td><td class="r" style="font-size:14px;">'+this.fmt(doc.totalHT)+'</td></tr></tfoot></table>'
       +'<div style="margin:10px 0;font-size:12px;line-height:1.7;">Arrêtée la '+(type==="facture"?'facture':type==="devis"?'note':type==="avoir"?'avoir':'livraison')+' à la Somme de : <strong>'+this.lettres(doc.totalHT||0)+'</strong></div>'
-      +'<div class="sig"><div class="sb">Signature Client</div>'+this.cachetBloc('Cachet &amp; Signature SONEB')+'</div>'
+      +'<div class="sig" style="justify-content:flex-end;">'+this.cachetBloc()+'</div>'
       +'</div>'+this.sonebFtr()+'</body></html>';
   }
 
@@ -2943,9 +2943,8 @@ class SonebApp extends React.Component {
       +'<table><thead><tr><th style="width:90px;">Date</th><th>Type</th><th>Référence</th><th>Note</th><th class="r" style="width:120px;">Débit MRU</th><th class="r" style="width:120px;">Crédit MRU</th><th class="r" style="width:120px;">Solde MRU</th></tr></thead><tbody>'+rowsHtml+'</tbody>'
       +'<tfoot><tr class="tf"><td colspan="4">TOTAUX</td><td class="r" style="color:#dc2626;">'+this.fmt(totalD)+'</td><td class="r" style="color:#059669;">'+this.fmt(totalC)+'</td><td class="r" style="font-size:14px;color:'+(finalBal>0?'#dc2626':'#059669')+';">'+this.fmt(finalBal)+' MRU</td></tr></tfoot></table>'
       +'<div style="margin-top:8px;font-size:12px;font-style:italic;color:#555;">'+(finalBal>0?'Solde débiteur de '+this.lettres(finalBal):finalBal<0?'Compte créditeur':'Compte soldé')+'</div>'
-      +'<div style="margin-top:40px;display:flex;justify-content:space-between;">'
-      +'<div style="border-top:1px solid #555;width:220px;text-align:center;padding-top:4px;font-size:11px;">Signature Client</div>'
-      +this.cachetBloc('Cachet &amp; Signature SONEB')
+      +'<div style="margin-top:34px;display:flex;justify-content:flex-end;">'
+      +this.cachetBloc()
       +'</div>'
       +'</div>'+this.sonebFtr()+'</body></html>';
   }
@@ -2987,7 +2986,7 @@ class SonebApp extends React.Component {
       +'<table><thead><tr><th style="width:100px;">DATE</th><th class="r" style="width:90px;">Qté</th><th>Désignation</th></tr></thead>'
       +'<tbody>'+lignes+blanks+'</tbody></table>'
       +'<div style="margin:10px 0;font-size:12px;line-height:1.7;">Arrêtée la livraison à la quantité ci-dessus.</div>'
-      +'<div class="sig"><div class="sb">Client</div>'+this.cachetBloc('Responsable Commercial')+'</div>'
+      +'<div class="sig" style="justify-content:flex-end;">'+this.cachetBloc()+'</div>'
       +'</div>'+this.sonebFtr()+'</body></html>';
   }
 
