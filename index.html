@@ -2287,7 +2287,7 @@ class SonebApp extends React.Component {
       +'<div style="padding:14px 22px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">'
       +'<div><div style="font-size:20px;font-weight:900;border:2px solid #1e3a5f;border-radius:6px;padding:5px 18px;display:inline-block;">'+(vierge?'FICHE INVENTAIRE (VIERGE)':'RÉSULTAT INVENTAIRE')+'</div>'
-      +'<div style="font-size:13px;font-weight:700;margin-top:6px;color:#0284c7;">Référence : '+inv.reference+'</div></div>'
+      +'<div style="font-size:22px;font-weight:800;margin-top:8px;color:#0f172a;">Référence : '+inv.reference+'</div></div>'
       +'<div style="text-align:right;font-size:12px;color:#64748b;">'
       +'<div>Date d\'inventaire : <strong>'+this.fmtD(inv.date)+'</strong></div>'
       +(inv.dateValidation&&!vierge?'<div>Validé le : <strong>'+this.fmtD(inv.dateValidation)+'</strong></div>':'')
@@ -2894,7 +2894,7 @@ class SonebApp extends React.Component {
       +'<div style="padding:14px 22px;">'
       +'<div style="text-align:right;margin-bottom:12px;"><div style="font-size:12px;color:#555;margin-bottom:5px;">Nouakchott, le '+this.fmtD(doc.date)+'</div>'
       +(doc.poNum?'<div style="font-size:14px;font-weight:800;margin-bottom:6px;color:#0f172a;">PO - '+doc.poNum+'</div>':'')
-      +'<div class="dtbox"><div class="dtxt">'+typeFr+'</div></div><div style="font-size:15px;font-weight:700;margin-top:5px;">N° '+doc.numero+'</div></div>'
+      +'<div class="dtbox"><div class="dtxt">'+typeFr+'</div></div><div style="font-size:24px;font-weight:800;letter-spacing:.02em;margin-top:8px;color:#0f172a;">N° '+doc.numero+'</div></div>'
       +'<div style="display:flex;align-items:flex-start;margin:12px 0;border-bottom:2px solid #222;padding-bottom:8px;"><div style="font-size:14px;font-weight:bold;margin-right:16px;min-width:50px;padding-top:2px;">Client</div><div style="border-left:3px solid #0284c7;padding-left:10px;line-height:1.9;"><strong>'+(client.nom||'—')+'</strong><br>'+(client.adresse||'')+(client.ville?' '+client.ville:'')+(client.nif?'<br>NIF : '+client.nif:'')+'</div></div>'
       +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')
       +'<table><thead><tr><th style="width:100px;">DATE</th><th class="r" style="width:90px;">Qté</th><th>Désignation</th><th class="r" style="width:95px;">P.U MRU</th><th class="r" style="width:105px;">P.T/MRU</th></tr></thead><tbody>'+lignes+blanks+'</tbody><tfoot><tr class="tf"><td colspan="4" class="r" style="padding-right:14px;">TOTAL HT</td><td class="r" style="font-size:14px;">'+this.fmt(doc.totalHT)+'</td></tr></tfoot></table>'
@@ -2978,7 +2978,7 @@ class SonebApp extends React.Component {
       +'<div style="font-size:12px;color:#555;margin-bottom:5px;">Nouakchott, le '+this.fmtD(doc.date)+'</div>'
       +(doc.poNum?'<div style="font-size:14px;font-weight:800;margin-bottom:6px;color:#0a0a0a;">PO - '+doc.poNum+'</div>':'')
       +'<div class="dtbox"><div class="dtxt">BON DE LIVRAISON</div></div>'
-      +'<div style="font-size:15px;font-weight:700;margin-top:5px;">N° '+doc.numero+'</div>'
+      +'<div style="font-size:24px;font-weight:800;letter-spacing:.02em;margin-top:8px;color:#0f172a;">N° '+doc.numero+'</div>'
       +'</div>'
       +'<div style="display:flex;align-items:flex-start;margin:12px 0;border-bottom:2px solid #222;padding-bottom:8px;"><div style="font-size:14px;font-weight:bold;margin-right:16px;min-width:50px;padding-top:2px;">Client</div><div style="border-left:3px solid #0284c7;padding-left:10px;line-height:1.9;"><strong>'+(client.nom||'—')+'</strong><br>'+(client.adresse||'')+(client.ville?' '+client.ville:'')+(client.nif?'<br>NIF : '+client.nif:'')+'</div></div>'
       +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')
