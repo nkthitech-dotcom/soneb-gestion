@@ -251,6 +251,15 @@ textarea.inp{min-height:64px;resize:vertical}
 .spin{width:22px;height:22px;border:2.5px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* ── Exercices ─────────────────────────────────────────────── */
+.exo-sel{height:32px;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;flex:none}
+.exo-sel.is-ro{background:var(--warning-soft);border-color:var(--warning-line);color:var(--warning-ink)}
+.ro-banner{display:flex;align-items:center;gap:10px;padding:9px 20px;background:var(--warning-soft);color:var(--warning-ink);border-bottom:1px solid var(--warning-line);font-size:13.5px;font-weight:600;flex:none;flex-wrap:wrap}
+.ro-banner .btn{margin-left:auto}
+.exo-load{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:2100;display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;background:var(--brand);color:#fff;font-size:13.5px;font-weight:600;box-shadow:var(--shadow-pop)}
+.exo-load .spin{width:16px;height:16px;border-width:2px}
+@media (max-width:640px){.exo-sel{max-width:150px}.top-path{display:none}}
+
 /* ── Écrans étroits ────────────────────────────────────────── */
 .scrim{display:none}
 @media (max-width:980px){
@@ -622,7 +631,8 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
   var COLLECTIONS = ['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients',
     'reglementsClients','facturesFournisseurs','reglementsFournisseurs','stockMouvements','inventaires'];
   var SETTINGS = ['numFacture','numDevis','numBL','numFF','numAvoir','parametres','stockSeuils','inventaireActif','cachet','entete','pied'];
-  var LS_CACHE = 'soneb_cache_v2', LS_PENDING = 'soneb_pending_v2';
+  var PER_YEAR = ['numFacture','numDevis','numBL','numFF','numAvoir','inventaireActif'];
+  var LS_CACHE = 'soneb_cache_v3', LS_PENDING = 'soneb_pending_v2';
   var SEP = '\u0001';
 
   function canon(v) {
@@ -651,6 +661,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
   var Cloud = {
     sb: sb, COLLECTIONS: COLLECTIONS, SETTINGS: SETTINGS, frErr: frErr,
     user: null, role: null, status: 'idle', error: null, lastSync: null, offlineStart: false,
+    exercice: null, exercices: [],
     snap: {}, settingSnap: {},
     ops: { up: new Map(), del: new Map(), set: new Map() },
     inflight: new Set(),
@@ -659,7 +670,75 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
 
     info: function () {
       return { status: this.status, error: this.error, lastSync: this.lastSync, pending: this.pendingCount(),
-        email: this.user && this.user.email, role: this.role, offlineStart: this.offlineStart };
+        email: this.user && this.user.email, role: this.role, offlineStart: this.offlineStart,
+        exercice: this.exercice, exercices: this.exercices, readOnly: this.readOnly(), dernier: this.dernierExercice() };
+    },
+    readOnly: function () {
+      var self = this, e = this.exercices.find(function (x) { return x.annee === self.exercice; });
+      return !!(e && e.statut === 'clos');
+    },
+    dernierExercice: function () {
+      return this.exercices.length ? this.exercices[this.exercices.length - 1].annee : null;
+    },
+    dbKey: function (k, annee) { return PER_YEAR.indexOf(k) >= 0 ? k + '@' + (annee || this.exercice) : k; },
+
+    /* ── Exercices ────────────────────────────────────── */
+    loadExercices: async function () {
+      var r = await sb.from('soneb_exercices').select('annee,statut,ouvert_le,clos_le,clos_par').order('annee');
+      if (r.error) throw r.error;
+      this.exercices = r.data || [];
+      if (!this.exercice || !this.exercices.some(function (e) { return e.annee === this.exercice; }, this)) this.exercice = this.dernierExercice();
+      this.emit();
+      return this.exercices;
+    },
+    rpc: async function (fn, args) {
+      var r = await sb.rpc(fn, args || {});
+      if (r.error) throw new Error(frErr(r.error));
+      return r.data;
+    },
+    fetchRecords: async function (annee, collections) {
+      var out = [], from = 0, PAGE = 1000;
+      for (;;) {
+        var r = await sb.from('soneb_records').select('collection,id,data').eq('exercice', annee).in('collection', collections).order('seq').range(from, from + PAGE - 1);
+        if (r.error) throw new Error(frErr(r.error));
+        out = out.concat(r.data);
+        if (r.data.length < PAGE) break;
+        from += PAGE;
+      }
+      return out;
+    },
+    writeRecords: async function (annee, rows) {
+      var parts = chunks(rows, 300);
+      for (var i = 0; i < parts.length; i++) {
+        var r = await sb.from('soneb_records').upsert(parts[i].map(function (x) { return { exercice: annee, collection: x.collection, id: String(x.id), data: x.data }; }), { onConflict: 'exercice,collection,id' });
+        if (r.error) throw new Error(frErr(r.error));
+      }
+    },
+    deleteRecords: async function (annee, collection, ids) {
+      if (!ids.length) return;
+      var r = await sb.from('soneb_records').delete().eq('exercice', annee).eq('collection', collection).in('id', ids);
+      if (r.error) throw new Error(frErr(r.error));
+    },
+    writeSettings: async function (rows) {
+      var r = await sb.from('soneb_settings').upsert(rows, { onConflict: 'key' });
+      if (r.error) throw new Error(frErr(r.error));
+    },
+    readSettings: async function (keys) {
+      var r = await sb.from('soneb_settings').select('key,value').in('key', keys);
+      if (r.error) throw new Error(frErr(r.error));
+      return r.data || [];
+    },
+    switchExercice: async function (annee) {
+      if (this.pendingCount()) await this.flush();
+      if (this.pendingCount()) throw new Error('Des modifications ne sont pas encore enregistrées. Réessayez quand la connexion est revenue.');
+      var prev = this.exercice;
+      this.exercice = annee;
+      try {
+        var r = await this.loadAll();
+        if (this.app) this.app.setState(Object.assign({}, r.state, { exercice: annee }));
+        this.setStatus('synced', null);
+        return r;
+      } catch (e) { this.exercice = prev; throw new Error(frErr(e)); }
     },
     pendingCount: function () { return this.ops.up.size + this.ops.del.size + this.ops.set.size; },
     subscribe: function (fn) { var s = this; s.listeners.add(fn); fn(s.info()); return function () { s.listeners.delete(fn); }; },
@@ -711,11 +790,12 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
 
     /* ── Chargement ───────────────────────────────────── */
     loadAll: async function (onProgress) {
+      var annee = this.exercice;
       var st = await sb.from('soneb_settings').select('key,value');
       if (st.error) throw st.error;
       var recs = [], from = 0, PAGE = 1000;
       for (;;) {
-        var r = await sb.from('soneb_records').select('collection,id,data').order('seq', { ascending: true }).range(from, from + PAGE - 1);
+        var r = await sb.from('soneb_records').select('collection,id,data').eq('exercice', annee).order('seq', { ascending: true }).range(from, from + PAGE - 1);
         if (r.error) throw r.error;
         recs = recs.concat(r.data);
         if (onProgress) onProgress(recs.length);
@@ -732,8 +812,12 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       self.settingSnap = {};
       (st.data || []).forEach(function (s) {
         if (s.key === '_init') { initialized = true; return; }
-        if (SETTINGS.indexOf(s.key) >= 0) { state[s.key] = s.value; self.settingSnap[s.key] = canon(s.value); }
+        var k = s.key, at = k.indexOf('@');
+        if (at >= 0) { if (k.slice(at + 1) !== String(annee)) return; k = k.slice(0, at); if (PER_YEAR.indexOf(k) < 0) return; }
+        else if (PER_YEAR.indexOf(k) >= 0) return;
+        if (SETTINGS.indexOf(k) >= 0) { state[k] = s.value; self.settingSnap[k] = canon(s.value); }
       });
+      PER_YEAR.forEach(function (k) { if (!(k in state)) state[k] = k === 'inventaireActif' ? null : 1; });
       SETTINGS.forEach(function (k) { if (!(k in self.settingSnap)) self.settingSnap[k] = undefined; });
       this.lastSync = new Date();
       this.writeCache(state);
@@ -742,6 +826,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     loadCache: function () {
       var c = lsGet(LS_CACHE);
       if (!c || !c.state || !this.user || c.uid !== this.user.id) return null;
+      if (c.exercice) { this.exercice = c.exercice; if (!this.exercices.length) this.exercices = c.exercices || [{ annee: c.exercice, statut: 'ouvert' }]; }
       var self = this;
       COLLECTIONS.forEach(function (k) {
         self.snap[k] = new Map();
@@ -757,7 +842,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       COLLECTIONS.forEach(function (k) { snap[k] = self.snap[k] ? Array.from(self.snap[k].entries()) : []; });
       var keep = {};
       COLLECTIONS.concat(SETTINGS).forEach(function (k) { if (state[k] !== undefined) keep[k] = state[k]; });
-      lsSet(LS_CACHE, { uid: this.user.id, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
+      lsSet(LS_CACHE, { uid: this.user.id, exercice: this.exercice, exercices: this.exercices, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
     },
     scheduleCache: function () {
       var self = this; clearTimeout(this._cacheTimer);
@@ -769,9 +854,9 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       var p = lsGet(LS_PENDING);
       if (!p || !this.user || p.uid !== this.user.id) return 0;
       var self = this;
-      (p.up || []).forEach(function (o) { self.ops.up.set(o.collection + SEP + o.id, o); });
-      (p.del || []).forEach(function (o) { self.ops.del.set(o.collection + SEP + o.id, o); });
-      (p.set || []).forEach(function (o) { self.ops.set.set(o.key, o); });
+      (p.up || []).forEach(function (o) { if (!o.exercice) o.exercice = self.exercice; self.ops.up.set(o.exercice + SEP + o.collection + SEP + o.id, o); });
+      (p.del || []).forEach(function (o) { if (!o.exercice) o.exercice = self.exercice; self.ops.del.set(o.exercice + SEP + o.collection + SEP + o.id, o); });
+      (p.set || []).forEach(function (o) { if (PER_YEAR.indexOf(o.key) >= 0) o.key = o.key + '@' + self.exercice; self.ops.set.set(o.key, o); });
       return this.pendingCount();
     },
     savePending: function () {
@@ -787,17 +872,17 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
           var prev = self.snap[k] || new Map(), next = new Map();
           (Array.isArray(v) ? v : []).forEach(function (item) {
             if (!item || item.id === undefined || item.id === null) return;
-            var id = String(item.id), js = canon(item), key = k + SEP + id;
+            var id = String(item.id), js = canon(item), key = self.exercice + SEP + k + SEP + id;
             next.set(id, js);
-            if (prev.get(id) !== js) { self.ops.up.set(key, { collection: k, id: id, data: JSON.parse(JSON.stringify(item)) }); self.ops.del.delete(key); changed = true; }
+            if (prev.get(id) !== js) { self.ops.up.set(key, { exercice: self.exercice, collection: k, id: id, data: JSON.parse(JSON.stringify(item)) }); self.ops.del.delete(key); changed = true; }
           });
           prev.forEach(function (_, id) {
-            if (!next.has(id)) { var key = k + SEP + id; self.ops.del.set(key, { collection: k, id: id }); self.ops.up.delete(key); changed = true; }
+            if (!next.has(id)) { var key = self.exercice + SEP + k + SEP + id; self.ops.del.set(key, { exercice: self.exercice, collection: k, id: id }); self.ops.up.delete(key); changed = true; }
           });
           self.snap[k] = next;
         } else if (SETTINGS.indexOf(k) >= 0) {
           var val = v === undefined ? null : v, js2 = canon(val);
-          if (self.settingSnap[k] !== js2) { self.settingSnap[k] = js2; self.ops.set.set(k, { key: k, value: JSON.parse(JSON.stringify(val)) }); changed = true; }
+          if (self.settingSnap[k] !== js2) { self.settingSnap[k] = js2; var dk = self.dbKey(k); self.ops.set.set(dk, { key: dk, value: JSON.parse(JSON.stringify(val)) }); changed = true; }
         }
       });
       if (changed) { this.savePending(); this.schedule(450); this.setStatus('saving'); }
@@ -820,20 +905,20 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
         for (i = 0; i < upParts.length; i++) {
           part = upParts[i];
           part.forEach(function (e) { self.inflight.add(e[0]); });
-          res = await sb.from('soneb_records').upsert(part.map(function (e) { return { collection: e[1].collection, id: e[1].id, data: e[1].data }; }), { onConflict: 'collection,id' });
+          res = await sb.from('soneb_records').upsert(part.map(function (e) { return { exercice: e[1].exercice, collection: e[1].collection, id: e[1].id, data: e[1].data }; }), { onConflict: 'exercice,collection,id' });
           part.forEach(function (e) { self.inflight.delete(e[0]); });
           if (res.error) throw res.error;
           part.forEach(function (e) { if (self.ops.up.get(e[0]) === e[1]) self.ops.up.delete(e[0]); });
         }
         var byCol = {};
-        dels.forEach(function (e) { (byCol[e[1].collection] = byCol[e[1].collection] || []).push(e); });
+        dels.forEach(function (e) { var g = e[1].exercice + SEP + e[1].collection; (byCol[g] = byCol[g] || []).push(e); });
         var cols = Object.keys(byCol);
         for (i = 0; i < cols.length; i++) {
           var dParts = chunks(byCol[cols[i]], 150);
           for (var j = 0; j < dParts.length; j++) {
             part = dParts[j];
             part.forEach(function (e) { self.inflight.add(e[0]); });
-            res = await sb.from('soneb_records').delete().eq('collection', cols[i]).in('id', part.map(function (e) { return e[1].id; }));
+            res = await sb.from('soneb_records').delete().eq('exercice', part[0][1].exercice).eq('collection', part[0][1].collection).in('id', part.map(function (e) { return e[1].id; }));
             part.forEach(function (e) { self.inflight.delete(e[0]); });
             if (res.error) throw res.error;
             part.forEach(function (e) { if (self.ops.del.get(e[0]) === e[1]) self.ops.del.delete(e[0]); });
@@ -869,6 +954,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       this._channel = sb.channel('soneb-db')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'soneb_records' }, function (p) { self.onRecord(p); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'soneb_settings' }, function (p) { self.onSetting(p); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'soneb_exercices' }, function () { self.loadExercices().catch(function () {}); })
         .subscribe(function (status) {
           if (status === 'SUBSCRIBED') { if (wasDown) { wasDown = false; self.refresh(); } }
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { wasDown = true; }
@@ -879,7 +965,8 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     onRecord: function (p) {
       var row = p.eventType === 'DELETE' ? p.old : p.new;
       if (!row || !row.collection || COLLECTIONS.indexOf(row.collection) < 0 || !this.app) return;
-      var c = row.collection, id = String(row.id), key = c + SEP + id;
+      if (row.exercice != null && Number(row.exercice) !== Number(this.exercice)) return;
+      var c = row.collection, id = String(row.id), key = this.exercice + SEP + c + SEP + id;
       if (this.ops.up.has(key) || this.ops.del.has(key) || this.inflight.has(key)) return;
       var snap = this.snap[c] || (this.snap[c] = new Map());
       if (p.eventType === 'DELETE') {
@@ -901,12 +988,16 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     },
     onSetting: function (p) {
       var row = p.eventType === 'DELETE' ? p.old : p.new;
-      if (!row || SETTINGS.indexOf(row.key) < 0 || !this.app) return;
+      if (!row || !row.key || !this.app) return;
+      var k = row.key, at = k.indexOf('@');
+      if (at >= 0) { if (k.slice(at + 1) !== String(this.exercice)) return; k = k.slice(0, at); }
+      else if (PER_YEAR.indexOf(k) >= 0) return;
+      if (SETTINGS.indexOf(k) < 0) return;
       if (this.ops.set.has(row.key)) return;
       var js = canon(row.value);
-      if (this.settingSnap[row.key] === js) return;
-      this.settingSnap[row.key] = js;
-      var patch = {}; patch[row.key] = row.value; this.app.setState(patch);
+      if (this.settingSnap[k] === js) return;
+      this.settingSnap[k] = js;
+      var patch = {}; patch[k] = row.value; this.app.setState(patch);
       this.scheduleCache();
     },
     refresh: async function () {
@@ -1020,6 +1111,111 @@ class SonebApp extends React.Component {
     const ns = {}; keys.forEach(k => { ns[k] = this.state[k]; });
     this.save(ns);
     if (window.SONEB_CLOUD) window.SONEB_CLOUD.markInitialized();
+  }
+
+  save(updates) {
+    const c = window.SONEB_CLOUD;
+    if (c && c.readOnly()) { this._bloque = Date.now(); this.flash('error', 'Exercice ' + c.exercice + ' clôturé : rien n\'a été enregistré. Rouvrez l\'exercice dans Paramètres pour le modifier.'); return; }
+    this.setState(updates, () => this.persist(updates));
+  }
+
+  flash(type, msg) {
+    if (type !== 'error' && this._bloque && Date.now() - this._bloque < 1500) return;
+    clearTimeout(this._flashT);
+    this.setState({ alert: { type, msg } });
+    this._flashT = setTimeout(() => this.setState({ alert: null }), type === 'error' ? 5000 : 3500);
+  }
+
+  cSolde(cId) {
+    const cl = this.gc(cId);
+    const d = this.state.ventes.filter(v => v.clientId === cId).reduce((s, v) => s + (v.totalHT || 0), 0);
+    const c = this.state.reglementsClients.filter(r => r.clientId === cId).reduce((s, r) => s + (r.montant || 0), 0);
+    const a = (this.state.avoirsClients || []).filter(x => x.clientId === cId).reduce((s, x) => s + (x.totalHT || 0), 0);
+    return (cl && cl.soldeInitial || 0) + d - c - a;
+  }
+
+  fSolde(fId) {
+    const f = this.gf(fId);
+    const d = this.state.facturesFournisseurs.filter(x => x.fournisseurId === fId).reduce((s, x) => s + (x.totalHT || 0), 0);
+    const c = this.state.reglementsFournisseurs.filter(r => r.fournisseurId === fId).reduce((s, r) => s + (r.montant || 0), 0);
+    return (f && f.soldeInitial || 0) + d - c;
+  }
+
+  buildNum(prefixe, num, pad, avecAnnee) {
+    const yr = this.state.exercice || new Date().getFullYear();
+    const n = String(num).padStart(parseInt(pad) || 4, '0');
+    return avecAnnee ? n + '/' + yr : prefixe + '-' + n;
+  }
+
+  changerExercice(annee) {
+    const c = window.SONEB_CLOUD; if (!c || !annee || annee === c.exercice) return;
+    this.setState({ chargementExercice: annee });
+    c.switchExercice(annee)
+      .then(() => { this.setState({ chargementExercice: null, selClientId: null, selFournId: null }); this.flash('success', 'Exercice ' + annee + (c.readOnly() ? ' ouvert en consultation' : ' ouvert')); })
+      .catch(e => { this.setState({ chargementExercice: null }); this.flash('error', e.message); });
+  }
+
+  async cloturerExercice() {
+    const c = window.SONEB_CLOUD;
+    if (!c || c.role !== 'admin') return this.flash('error', 'Réservé aux administrateurs');
+    const N = c.exercice, N1 = N + 1;
+    if (c.readOnly()) return this.flash('error', 'L\'exercice ' + N + ' est déjà clôturé');
+    const suivant = c.exercices.find(e => e.annee === N1);
+    if (suivant && suivant.statut === 'clos') return this.flash('error', 'L\'exercice ' + N1 + ' est clôturé : rouvrez-le d\'abord pour y mettre à jour les reports');
+    const r2 = x => Math.round((x || 0) * 100) / 100;
+    const st = this.state, debut = N1 + '-01-01';
+    const cls = st.clients.map(cl => ({ ...cl, soldeInitial: r2(this.cSolde(cl.id)), soldeInitialExercice: N, soldeInitialDate: debut }));
+    const frs = st.fournisseurs.map(f => ({ ...f, soldeInitial: r2(this.fSolde(f.id)), soldeInitialExercice: N, soldeInitialDate: debut }));
+    const deps = st.produits.map(p => ({ id: 'dep-' + p.id, type: 'Départ', date: debut, produitId: p.id, qte: r2(this.stockQte(p.id)), reference: 'À NOUVEAU', note: 'Stock reporté de l\'exercice ' + N })).filter(m => m.qte !== 0);
+    const nCli = cls.filter(x => x.soldeInitial).length, totCli = cls.reduce((s, x) => s + x.soldeInitial, 0);
+    const nFrn = frs.filter(x => x.soldeInitial).length, totFrn = frs.reduce((s, x) => s + x.soldeInitial, 0);
+    let msg = (suivant ? 'Clôturer à nouveau l\'exercice ' + N + ' et mettre à jour les reports dans ' + N1 + ' ?' : 'Clôturer l\'exercice ' + N + ' et ouvrir l\'exercice ' + N1 + ' ?')
+      + '\n\n- Soldes clients reportés : ' + nCli + ' client(s), total ' + this.fmt(totCli) + ' MRU'
+      + '\n- Soldes fournisseurs reportés : ' + nFrn + ' fournisseur(s), total ' + this.fmt(totFrn) + ' MRU'
+      + '\n- Stock de départ ' + N1 + ' : ' + deps.length + ' produit(s)'
+      + (suivant ? '\n- Les documents déjà saisis en ' + N1 + ' ne sont pas modifiés' : '\n- Numérotation des documents ' + N1 + ' : repart à 1')
+      + '\n- L\'exercice ' + N + ' passe en consultation seule (un administrateur peut le rouvrir)';
+    if (new Date() < new Date(N1, 0, 1)) msg += '\n\nAttention : nous sommes encore en ' + N + '. Après la clôture, les nouveaux documents seront enregistrés dans l\'exercice ' + N1 + '.';
+    if (!confirm(msg)) return;
+    this.setState({ cloture: N });
+    try {
+      if (c.pendingCount()) await c.flush();
+      if (c.pendingCount()) throw new Error('des modifications ne sont pas encore enregistrées (connexion ?).');
+      await c.rpc('soneb_ouvrir_exercice', { p_annee: N1 });
+      const ex = suivant ? await c.fetchRecords(N1, ['clients', 'fournisseurs', 'produits', 'stockMouvements']) : [];
+      const has = (col, id) => ex.find(r => r.collection === col && r.id === String(id));
+      const rows = [];
+      cls.forEach(x => { const e = has('clients', x.id); rows.push({ collection: 'clients', id: x.id, data: e ? { ...e.data, soldeInitial: x.soldeInitial, soldeInitialExercice: N, soldeInitialDate: debut } : x }); });
+      frs.forEach(x => { const e = has('fournisseurs', x.id); rows.push({ collection: 'fournisseurs', id: x.id, data: e ? { ...e.data, soldeInitial: x.soldeInitial, soldeInitialExercice: N, soldeInitialDate: debut } : x }); });
+      st.produits.forEach(p => { if (!has('produits', p.id)) rows.push({ collection: 'produits', id: p.id, data: p }); });
+      deps.forEach(m => rows.push({ collection: 'stockMouvements', id: m.id, data: m }));
+      await c.writeRecords(N1, rows);
+      const depIds = new Set(deps.map(m => m.id));
+      await c.deleteRecords(N1, 'stockMouvements', ex.filter(r => r.collection === 'stockMouvements' && r.data && r.data.reference === 'À NOUVEAU' && !depIds.has(r.id)).map(r => r.id));
+      if (!suivant) {
+        const deja = await c.readSettings(['numFacture', 'numDevis', 'numBL', 'numFF', 'numAvoir'].map(k => k + '@' + N1));
+        const manquants = ['numFacture', 'numDevis', 'numBL', 'numFF', 'numAvoir'].filter(k => !deja.some(d => d.key === k + '@' + N1));
+        if (manquants.length) await c.writeSettings(manquants.map(k => ({ key: k + '@' + N1, value: 1 })));
+      }
+      await c.rpc('soneb_cloturer_exercice', { p_annee: N });
+      await c.loadExercices();
+      await c.switchExercice(N1);
+      this.setState({ cloture: null, module: 'dashboard', selClientId: null, selFournId: null });
+      this.flash('success', 'Exercice ' + N + ' clôturé. Vous travaillez maintenant dans l\'exercice ' + N1 + '.');
+    } catch (e) {
+      this.setState({ cloture: null });
+      this.flash('error', 'Clôture interrompue : ' + e.message + ' Rien n\'est perdu, vous pouvez la relancer.');
+      c.loadExercices().catch(() => {});
+    }
+  }
+
+  rouvrirExercice(annee) {
+    const c = window.SONEB_CLOUD; if (!c || c.role !== 'admin') return this.flash('error', 'Réservé aux administrateurs');
+    if (!confirm('Rouvrir l\'exercice ' + annee + ' pour le corriger ?\n\nAprès vos corrections, clôturez-le à nouveau : les soldes et le stock reportés dans ' + (annee + 1) + ' seront alors mis à jour.')) return;
+    c.rpc('soneb_rouvrir_exercice', { p_annee: annee })
+      .then(() => c.loadExercices())
+      .then(() => this.flash('success', 'Exercice ' + annee + ' rouvert : il est de nouveau modifiable'))
+      .catch(e => this.flash('error', e.message));
   }
 
   persist(updates) {
@@ -1209,6 +1405,9 @@ class SonebApp extends React.Component {
     const mail = cloud.email || '';
     return h('div', { className: 'top' },
       h('button', { type: 'button', className: 'ibtn top-burger', onClick: () => this.setState({ navOpen: true }), 'aria-label': 'Ouvrir le menu' }, this.icon('menu', { size: 20 })),
+      (cloud.exercices || []).length > 0 && h('select', { className: 'exo-sel' + (cloud.readOnly ? ' is-ro' : ''), value: cloud.exercice || '', 'aria-label': 'Exercice affiché', title: 'Changer d\'exercice',
+          onChange: e => this.changerExercice(parseInt(e.target.value, 10)) },
+        ...(cloud.exercices || []).slice().reverse().map(e => h('option', { key: e.annee, value: e.annee }, 'Exercice ' + e.annee + (e.statut === 'clos' ? ' (clôturé)' : '')))),
       h('div', { className: 'top-path' }, grp ? grp + ' / ' : '', h('b', null, lbl)),
       h('div', { className: 'top-sp' }),
       h('button', { type: 'button', className: cls, title: tip, onClick: () => { const c = window.SONEB_CLOUD; if (c) { c.flush().then(() => c.refresh()).then(ok => { if (ok) this.flash('success', 'Données à jour'); }); } } },
@@ -1236,7 +1435,8 @@ class SonebApp extends React.Component {
     const ca = sum(ventes, v => v.totalHT), enc = sum(reglementsClients, r => r.montant), av = sum(avoirsClients || [], a => a.totalHT);
     const reste = clients.reduce((s, c) => s + Math.max(0, this.cSolde(c.id)), 0);
     const dettes = fournisseurs.reduce((s, f) => s + Math.max(0, this.fSolde(f.id)), 0);
-    const now = new Date(); const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const exo = this.state.exercice, passe = exo && exo < new Date().getFullYear();
+    const now = passe ? new Date(exo, 11, 31) : new Date(); const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     const mois = ym(now), prev = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
     const caMois = sum(ventes.filter(v => (v.date || '').slice(0, 7) === mois), v => v.totalHT);
     const caPrev = sum(ventes.filter(v => (v.date || '').slice(0, 7) === prev), v => v.totalHT);
@@ -1299,7 +1499,7 @@ class SonebApp extends React.Component {
     const go = (module, extra = {}) => this.setState({ module, search: '', ...extra });
 
     return h('div', { style: { flex: 1, overflow: 'auto' } },
-      this.pgHdr('Situation commerciale', now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()), [
+      this.pgHdr(exo ? 'Situation commerciale ' + exo : 'Situation commerciale', (passe ? 'Exercice clôturé, au ' : '') + now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()), [
         this.btn('Enregistrer un règlement', () => this.openFrm('reglCli', {}), { background: 'var(--surface)' }),
         this.btn('+ Nouvelle facture', () => { this.setState({ module: 'factures' }); this.openDoc('facture', {}); }, { background: 'var(--primary)', color: 'white' })
       ]),
@@ -1382,6 +1582,23 @@ class SonebApp extends React.Component {
     const ACT = { creation: 'Création', modification: 'Modification', suppression: 'Suppression' };
     const COL = { clients: 'client', fournisseurs: 'fournisseur', produits: 'produit', ventes: 'facture', devis: 'devis', bonsLivraison: 'bon de livraison', avoirsClients: 'avoir', reglementsClients: 'règlement client', facturesFournisseurs: 'facture fournisseur', reglementsFournisseurs: 'paiement fournisseur', stockMouvements: 'mouvement de stock', inventaires: 'inventaire', parametre: 'paramètre' };
     const extra = h('div', { style: { padding: '0 20px 28px', display: 'flex', flexDirection: 'column', gap: 20 } },
+      h('section', { className: 'card' },
+        h('h2', null, 'Exercices comptables'),
+        h('p', { className: 'lead' }, 'À la fin de chaque année, clôturez l\'exercice. Les soldes des clients et des fournisseurs et le stock sont reportés dans la nouvelle année, la numérotation des documents repart à 1, et l\'année clôturée reste consultable et imprimable depuis le sélecteur en haut de l\'écran.'),
+        this.tbl([
+          { l: 'Exercice', fn: e => 'Exercice ' + e.annee + (e.annee === cloud.exercice ? ' (affiché)' : '') },
+          { l: 'Statut', fn: e => this.badge(e.statut === 'clos' ? 'Clôturé' : 'En cours', e.statut === 'clos' ? 'grey' : 'green') },
+          { l: 'Clôturé le', fn: e => e.clos_le ? new Date(e.clos_le).toLocaleDateString('fr-FR') : '—' },
+          { l: '', fn: e => h('div', { className: 'btn-row' },
+              e.annee !== cloud.exercice && this.btn('Afficher', () => this.changerExercice(e.annee), { background: 'var(--surface)', padding: '4px 10px' }),
+              isAdmin && e.statut === 'clos' && this.btn('Rouvrir', () => this.rouvrirExercice(e.annee), { background: 'var(--surface)', padding: '4px 10px' })) }
+        ], (cloud.exercices || []).slice().reverse().map(e => ({ ...e, id: e.annee }))),
+        isAdmin && !cloud.readOnly && cloud.exercice && h('div', { style: { marginTop: 14 } },
+          this.btn((cloud.exercices || []).some(e => e.annee === cloud.exercice + 1)
+              ? 'Clôturer à nouveau ' + cloud.exercice + ' (mettre à jour les reports ' + (cloud.exercice + 1) + ')'
+              : 'Clôturer l\'exercice ' + cloud.exercice + ' et ouvrir ' + (cloud.exercice + 1),
+            () => this.cloturerExercice(), { background: 'var(--primary)', color: 'white' }))
+      ),
       h('section', { className: 'card' },
         h('h2', null, 'Base de données'),
         h('p', { className: 'lead' }, 'Toutes les données sont enregistrées dans Supabase au fil de la saisie. Le bouton « Sauvegarder » du menu télécharge en plus une copie complète au format JSON.'),
@@ -1562,6 +1779,12 @@ class SonebApp extends React.Component {
       h('div', { className: 'scrim', onClick: () => this.setState({ navOpen: false }) }),
       h('div', { className: 'main' },
         this.rTopbar(),
+        (this.state.cloud || {}).readOnly && h('div', { className: 'ro-banner', role: 'status' },
+          this.icon('ledger', { size: 17 }),
+          h('span', null, 'Exercice ' + this.state.cloud.exercice + ' clôturé : consultation et impression seulement.'),
+          this.state.cloud.dernier && this.state.cloud.dernier !== this.state.cloud.exercice && this.btn('Revenir à l\'exercice ' + this.state.cloud.dernier, () => this.changerExercice(this.state.cloud.dernier), { background: 'var(--surface)', padding: '4px 10px' })),
+        (this.state.chargementExercice || this.state.cloture) && h('div', { className: 'exo-load', role: 'status' }, h('div', { className: 'spin' }),
+          this.state.cloture ? 'Clôture de l\'exercice ' + this.state.cloture + ' en cours…' : 'Chargement de l\'exercice ' + this.state.chargementExercice + '…'),
         h('main', { className: 'page' }, v.mainContent)
       ),
       v.showModal ? v.modalContent : null,
@@ -1571,8 +1794,6 @@ class SonebApp extends React.Component {
 
   seedCNA(ns) { /* données initiales importées côté serveur */ }
 
-  save(updates) { this.setState(updates, () => this.persist(updates)); }
-  flash(type, msg) { this.setState({alert:{type,msg}}); setTimeout(()=>this.setState({alert:null}), 3500); }
   uid() { return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
   fmt(n) { return (parseFloat(n)||0).toLocaleString('fr-FR',{maximumFractionDigits:2}); }
   fmtD(d) { if(!d) return ''; try { return new Date(d+'T00:00:00').toLocaleDateString('fr-FR'); } catch(e){ return d; } }
@@ -1581,18 +1802,6 @@ class SonebApp extends React.Component {
   gc(id) { return this.state.clients.find(c=>c.id===id)||null; }
   gp(id) { return this.state.produits.find(p=>p.id===id)||null; }
   gf(id) { return this.state.fournisseurs.find(f=>f.id===id)||null; }
-
-  cSolde(cId) {
-    const d=this.state.ventes.filter(v=>v.clientId===cId).reduce((s,v)=>s+(v.totalHT||0),0);
-    const c=this.state.reglementsClients.filter(r=>r.clientId===cId).reduce((s,r)=>s+(r.montant||0),0);
-    const a=(this.state.avoirsClients||[]).filter(x=>x.clientId===cId).reduce((s,x)=>s+(x.totalHT||0),0);
-    return d-c-a;
-  }
-  fSolde(fId) {
-    const d=this.state.facturesFournisseurs.filter(f=>f.fournisseurId===fId).reduce((s,f)=>s+(f.totalHT||0),0);
-    const c=this.state.reglementsFournisseurs.filter(r=>r.fournisseurId===fId).reduce((s,r)=>s+(r.montant||0),0);
-    return d-c;
-  }
 
   lettres(n) {
     n=Math.round(n||0); if(!n) return 'Zéro Ouguiya MRU';
@@ -1910,7 +2119,7 @@ class SonebApp extends React.Component {
       const fm=ventes.filter(v=>v.clientId===client.id).map(v=>({date:v.date,type:'Facture',ref:v.numero,debit:v.totalHT||0,credit:0,note:v.objet||''}));
       const rm=reglementsClients.filter(r=>r.clientId===client.id).map(r=>({date:r.date,type:'Règlement',ref:r.reference||'',debit:0,credit:r.montant||0,note:r.mode||''}));
       const am=(avoirsClients||[]).filter(a=>a.clientId===client.id).map(a=>({date:a.date,type:'Avoir',ref:a.numero,debit:0,credit:a.totalHT||0,note:a.objet||''}));
-      allMvts=[...fm,...rm,...am].sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));
+      allMvts=[...fm,...rm,...am].sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));if(client.soldeInitial){const si=client.soldeInitial;allMvts.unshift({date:client.soldeInitialDate||'',type:'À nouveau',ref:'Report '+(client.soldeInitialExercice||''),debit:si>0?si:0,credit:si<0?-si:0,note:'Solde reporté de l\'exercice '+(client.soldeInitialExercice||'')});}
     }
     // Solde reporté = sum of movements BEFORE dateFrom
     const reportBal = releveCliFrom
@@ -2069,7 +2278,7 @@ class SonebApp extends React.Component {
     if(fourn){
       const fm=facturesFournisseurs.filter(f=>f.fournisseurId===fourn.id).map(f=>({date:f.date,type:'Facture',ref:f.numero,debit:f.totalHT||0,credit:0,note:f.objet||''}));
       const rm=reglementsFournisseurs.filter(r=>r.fournisseurId===fourn.id).map(r=>({date:r.date,type:'Paiement',ref:r.reference||'',debit:0,credit:r.montant||0,note:r.mode||''}));
-      allMvts=[...fm,...rm].sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));
+      allMvts=[...fm,...rm].sort((a,b)=>new Date(a.date||0)-new Date(b.date||0));if(fourn.soldeInitial){const si=fourn.soldeInitial;allMvts.unshift({date:fourn.soldeInitialDate||'',type:'À nouveau',ref:'Report '+(fourn.soldeInitialExercice||''),debit:si>0?si:0,credit:si<0?-si:0,note:'Solde reporté de l\'exercice '+(fourn.soldeInitialExercice||'')});}
     }
     const reportBal = releveFournFrom
       ? allMvts.filter(m=>m.date && m.date<releveFournFrom).reduce((s,m)=>s+m.debit-m.credit,0)
@@ -2608,12 +2817,6 @@ class SonebApp extends React.Component {
 
   // MODAL
   openFrm(type, data) { this.setState({modal:{type},form:{date:this.today(),...data},editId:data.id||null,formLignes:[]}); }
-  buildNum(prefixe, num, pad, avecAnnee) {
-    const yr=new Date().getFullYear();
-    const n=String(num).padStart(parseInt(pad)||4,'0');
-    return avecAnnee ? n+'/'+yr : prefixe+'-'+n;
-  }
-
   openDoc(type, data) {
     const s=this.state; const p=s.parametres||{};
     const autoNum={
@@ -3035,7 +3238,7 @@ class SonebApp extends React.Component {
     const blob=new Blob([json],{type:'application/json'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
-    a.href=url; a.download='SONEB_Sauvegarde_'+new Date().toISOString().slice(0,10)+'.json';
+    a.href=url; a.download='SONEB_Sauvegarde_'+(this.state.exercice?'exercice'+this.state.exercice+'_':'')+new Date().toISOString().slice(0,10)+'.json';
     a.click(); URL.revokeObjectURL(url);
     this.flash('success','Données exportées avec succès');
   }
@@ -3159,7 +3362,7 @@ class SonebApp extends React.Component {
     C.offlineStart = true;
     C.setStatus('offline', C.frErr(err));
     C.schedule(4000);
-    mount(cached, false);
+    mount(Object.assign({}, cached, { exercice: C.exercice }), false);
     return true;
   }
 
@@ -3175,13 +3378,18 @@ class SonebApp extends React.Component {
       return showMessage('Accès non autorisé', 'Le compte ' + (C.user && C.user.email) + ' n\'a pas encore accès à SONEB. Un administrateur peut l\'ajouter dans Paramètres, rubrique « Comptes ayant accès ».',
         [['Se déconnecter', function () { C.signOut(); }]]);
     }
+    try { await C.loadExercices(); }
+    catch (err) {
+      if (fallbackToCache(err)) return;
+      return showMessage('Chargement impossible', C.frErr(err), [['Réessayer', start], ['Se déconnecter', function () { C.signOut(); }]]);
+    }
     var pend = C.restorePending();
     if (pend) { showLoading('Envoi de ' + pend + ' modification(s) restée(s) en attente…'); await C.flush(); }
     showLoading('Chargement des données…', 'Connexion à Supabase');
     try {
       var r = await C.loadAll(function (n) { setSub(n + ' enregistrements reçus'); });
       C.setStatus(C.pendingCount() ? 'saving' : 'synced', null);
-      mount(r.state, !r.initialized);
+      mount(Object.assign({}, r.state, { exercice: C.exercice }), !r.initialized);
     } catch (err) {
       if (fallbackToCache(err)) return;
       showMessage('Chargement impossible', C.frErr(err), [['Réessayer', start], ['Se déconnecter', function () { C.signOut(); }]]);
