@@ -296,6 +296,96 @@ textarea.inp{min-height:64px;resize:vertical}
 }
 @media print{.side,.top{display:none}}
 
+/* ── Menu : groupes repliables ─────────────────────────────── */
+.nav-grp-btn{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;cursor:pointer;border-radius:6px}
+.nav-grp-btn span{flex:1}
+.nav-grp-btn svg{transform:rotate(90deg);transition:transform .15s;opacity:.8}
+.nav-grp-btn.is-closed svg{transform:rotate(0)}
+.nav-grp-btn:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav-dot{width:7px;height:7px;border-radius:50%;background:#7FD3F7;flex:none}
+
+/* ── Tableau de bord ───────────────────────────────────────── */
+.db{padding:18px 22px 30px;display:flex;flex-direction:column;gap:16px}
+.db-hero{position:relative;display:flex;align-items:center;gap:18px;min-height:118px;padding:18px 22px;border-radius:16px;overflow:hidden;
+  background:linear-gradient(100deg,#fff 0%,#F2F8FF 45%,#CFE9FB 100%);border:1px solid #D7E7F7}
+.db-hero-ic{width:58px;height:58px;border-radius:14px;display:grid;place-items:center;flex:none;color:#fff;background:linear-gradient(160deg,#2F8BF0,#1238B8);box-shadow:0 6px 16px rgba(18,56,184,.3)}
+.db-hero-t{position:relative;z-index:1}
+.db-hero-t h1{font-size:28px;font-weight:800;color:var(--brand);letter-spacing:-.01em;line-height:1.15}
+.db-hero-t h1 span{font-size:22px;font-weight:700}
+.db-hero-t p{margin-top:6px;font-size:14.5px;color:var(--ink-2)}
+.db-hero-art{position:absolute;right:0;bottom:0;height:100%;width:auto;max-width:48%}
+.db-filters{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.db-f{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:650;color:var(--ink)}
+.db-f svg{color:var(--primary)}
+.db-f .inp{width:auto;min-width:150px;min-height:36px;padding:6px 10px;font-size:13px}
+.db-f-act{display:flex;gap:8px;margin-left:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpi{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:14px;min-width:0;box-shadow:0 6px 18px rgba(11,22,64,.08)}
+.kpi-ic{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;flex:none}
+.kpi-b{min-width:0}
+.kpi-l{font-size:15px;font-weight:650}
+.kpi-v{font-size:27px;font-weight:800;letter-spacing:-.01em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-v small{font-size:14px;font-weight:700;margin-left:4px}
+.kpi-x{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:13px;opacity:.95}
+.kpi-chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-weight:750;font-size:13px;background:rgba(255,255,255,.92)}
+.kpi-chip.is-up{color:#087A44}.kpi-chip.is-down{color:#B42318}.kpi-chip.is-na{color:var(--muted);font-weight:600}.kpi-chip.is-warn{color:#9A4A00}
+.k-blue{background:linear-gradient(135deg,#1F5BEA,#0E2FA8);color:#fff}.k-blue .kpi-ic{background:rgba(255,255,255,.16)}
+.k-green{background:linear-gradient(135deg,#16A766,#0A7448);color:#fff}.k-green .kpi-ic{background:rgba(255,255,255,.16)}
+.k-amber{background:linear-gradient(135deg,#FFF3D1,#FFE09A);color:#4A2C00}.k-amber .kpi-ic{background:linear-gradient(160deg,#FFB020,#F08A00);color:#fff}
+.k-amber .kpi-chip{background:#fff}
+.k-violet{background:linear-gradient(135deg,#F1EDFF,#DCD3FF);color:#2A1A6E}.k-violet .kpi-ic{background:linear-gradient(160deg,#9B7BFF,#6E49F0);color:#fff}
+.db-row{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);gap:14px}
+.db-row .panel-h h2{display:flex;align-items:center;gap:6px}
+.db-row .panel-h h2 small{font-size:13px;font-weight:600;color:var(--muted)}
+.db-chart{position:relative;padding:0 14px 10px}
+.db-chart svg{display:block}
+.db-chart .ax{font-size:13px;fill:var(--muted)}.db-chart .ax.on{fill:var(--ink);font-weight:700}
+.db-tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-pop);padding:7px 10px;font-size:13px;line-height:1.45;white-space:nowrap}
+.db-tip b{display:block;text-transform:capitalize}
+.db-split{display:flex;align-items:center;gap:14px;padding:4px 16px 16px}
+.donut{flex:none}.donut-v{font-size:22px;font-weight:800;fill:var(--ink)}.donut-s{font-size:13px;fill:var(--muted)}
+.db-list{list-style:none;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.db-list li{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--surface-3);font-size:13px}
+.db-list li span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.db-list li b{font-weight:700;white-space:nowrap}
+.db-list li.is-low b{color:var(--danger)}
+.db-list .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.db-top{list-style:none;padding:0 16px 14px}
+.db-top li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--surface-3)}
+.db-top li b{color:var(--danger);font-size:13px;white-space:nowrap}
+.db-top-n{flex:1;min-width:0;border:0;background:none;text-align:left;font-weight:700;font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.db-top-n:hover{color:var(--primary);text-decoration:underline}
+.rk{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;background:#2B8BE6;flex:none}
+.rk1{background:#E9B10C}.rk2{background:#9AA5B8}.rk3{background:#C06A1B}
+.db-tbl th{background:#EEF4FF}
+.db-st{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;font-size:13px;font-weight:700}
+.db-st.is-ok{background:#E3F6EA;color:#0B7A40}.db-st.is-cours{background:#E7F0FF;color:#1A4FE0}
+.db-alerts{background:#FFF6F6;border-color:#F6D5D3}
+.db-n{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--danger);color:#fff;font-size:13px;font-weight:800}
+.db-al{display:flex;flex-direction:column;gap:8px;padding:2px 14px 14px}
+.db-al-i{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:left;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.db-al-i:hover{border-color:var(--line-strong);box-shadow:0 2px 8px rgba(11,22,64,.06)}
+.db-al-i>span:nth-child(2){flex:1}
+.db-al-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.db-al-i.is-danger .db-al-ic{background:var(--danger-soft);color:var(--danger)}
+.db-al-i.is-warn .db-al-ic{background:var(--warning-soft);color:var(--warning)}
+.db-al-i.is-info .db-al-ic{background:var(--primary-soft);color:var(--primary)}
+.db-al-i.is-ok .db-al-ic{background:var(--success-soft);color:var(--success)}
+@media (max-width:1280px){.db-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.db-w2{grid-column:1/-1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.db-row,.kpis{grid-template-columns:minmax(0,1fr)}.db-hero-art{opacity:.35}.db-f-act{margin-left:0}.db-hero-t h1{font-size:22px}.db-split{flex-direction:column}}
+.db-tbl td,.db-tbl th{white-space:nowrap;padding-left:12px;padding-right:12px}
+.db-tbl td:nth-child(3){max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.db-row .legend{white-space:nowrap;flex-wrap:nowrap}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
+.kpi-v{font-size:clamp(22px,1.75vw,27px)}
+@media (max-width:1560px){.db-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.db-w2{grid-column:1/-1}}
+@media (max-width:760px){.db-row{grid-template-columns:minmax(0,1fr)}}
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1480px){.kpi{padding:14px 14px;gap:12px}.kpi-ic{width:44px;height:44px}.kpi-ic svg{width:24px;height:24px}.kpi-v{font-size:22px}.kpi-l{font-size:14px}}
+@media (max-width:1180px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.kpis{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.db-f{width:100%}.db-f>span{min-width:62px}.db-f .inp{flex:1;min-width:0}.db-hero-art{display:none}.db{padding:14px 12px 24px}}
+
 </style>
 </head>
 <body>
@@ -1089,6 +1179,8 @@ class SonebApp extends React.Component {
       if (this.state.modal) this.closeFrm(); else if (this.state.navOpen) this.setState({ navOpen: false });
     };
     window.addEventListener('keydown', this._onKey);
+    this._onResize = () => { clearTimeout(this._rzT); this._rzT = setTimeout(() => { if (this.state.module === 'dashboard' || !this.state.module) this.setState({ vw: window.innerWidth }); }, 200); };
+    window.addEventListener('resize', this._onResize);
     this._onInstall = () => this.setState({ canInstall: !!window.SONEB_INSTALL });
     window.addEventListener('soneb-install', this._onInstall);
     this._onInstall();
@@ -1592,6 +1684,10 @@ class SonebApp extends React.Component {
       user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'c12 7 4'],
       cart: ['c9 20 1.4', 'c18 20 1.4', 'M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21.5 8H6.2'],
       inbox: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'],
+      calendar: ['r3 4 18 18 2', 'M16 2v4', 'M8 2v4', 'M3 10h18'],
+      hourglass: ['M6 2h12', 'M6 22h12', 'M7 2v4a5 5 0 0 0 10 0V2', 'M7 22v-4a5 5 0 0 1 10 0v4'],
+      award: ['c12 8 6', 'M8.2 13.4 7 22l5-3 5 3-1.2-8.6'],
+      bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.7 21a2 2 0 0 1-3.4 0'],
       droplet: ['M12 2.7s-6.3 7-6.3 11.6a6.3 6.3 0 0 0 12.6 0C18.3 9.7 12 2.7 12 2.7z'],
       chevron: ['M9 18l6-6-6-6']
     };
@@ -1666,13 +1762,26 @@ class SonebApp extends React.Component {
       { div: 'Synthèse' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
       { div: 'Réglages' }, { k: 'parametres', icon: 'settings', l: 'Paramètres' },
     ];
-    return h('nav', { className: 'nav', 'aria-label': 'Menu principal' },
-      ...nav.map((it, i) => it.div
-        ? h('div', { key: 'd' + i, className: 'nav-grp' }, it.div)
-        : h('button', { key: it.k, type: 'button', className: 'nav-btn' + (module === it.k ? ' on' : ''), 'aria-current': module === it.k ? 'page' : undefined,
-            onClick: () => this.setState({ module: it.k, search: '', navOpen: false }) },
-            this.icon(it.icon, { size: 18 }), h('span', null, it.l), it.n ? h('span', { className: 'nav-badge', title: it.n + ' facture(s) non soldée(s)' }, it.n) : null))
-    );
+    const ferme = this.state.navFerme || (() => { try { return JSON.parse(localStorage.getItem('soneb_nav_ferme') || '{}'); } catch (e) { return {}; } })();
+    const basculer = g => { const n = { ...ferme, [g]: !ferme[g] }; try { localStorage.setItem('soneb_nav_ferme', JSON.stringify(n)); } catch (e) {} this.setState({ navFerme: n }); };
+    const PLIABLE = { Ventes: 1, Achats: 1 };
+    const out = []; let grp = null;
+    nav.forEach((it, i) => {
+      if (it.div) {
+        grp = it.div;
+        if (!PLIABLE[grp]) { out.push(h('div', { key: 'd' + i, className: 'nav-grp' }, it.div)); return; }
+        const membres = []; for (let j = i + 1; j < nav.length && !nav[j].div; j++) membres.push(nav[j].k);
+        const actif = membres.indexOf(module) >= 0, f = !!ferme[grp];
+        out.push(h('button', { key: 'd' + i, type: 'button', className: 'nav-grp nav-grp-btn' + (f ? ' is-closed' : ''), 'aria-expanded': !f, onClick: () => basculer(it.div), title: f ? 'Afficher ' + it.div : 'Réduire ' + it.div },
+          h('span', null, it.div), f && actif ? h('i', { className: 'nav-dot', 'aria-label': 'page ouverte dans ce groupe' }) : null, this.icon('chevron', { size: 15 })));
+        return;
+      }
+      if (grp && PLIABLE[grp] && ferme[grp] && module !== it.k) return;
+      out.push(h('button', { key: it.k, type: 'button', className: 'nav-btn' + (module === it.k ? ' on' : ''), 'aria-current': module === it.k ? 'page' : undefined,
+        onClick: () => this.setState({ module: it.k, search: '', navOpen: false }) },
+        this.icon(it.icon, { size: 18 }), h('span', null, it.l), it.n ? h('span', { className: 'nav-badge', title: it.n + ' facture(s) non soldée(s)' }, it.n) : null));
+    });
+    return h('nav', { className: 'nav', 'aria-label': 'Menu principal' }, ...out);
   }
 
   navLabel(k) {
@@ -1719,141 +1828,216 @@ class SonebApp extends React.Component {
     );
   }
 
+  courtProduit(p) {
+    if (!p) return '—';
+    const m = String(p.designation || '').match(/(\d+(?:[.,]\d+)?)\s*(L|litres?|gallons?|gal)\b/i);
+    return m ? m[1] + ' ' + (/^g/i.test(m[2]) ? 'Galons' : 'L') : String(p.designation || '').replace(' – Mana Benichab', '');
+  }
+
+  dashData() {
+    const s = this.state, num = x => parseFloat(x) || 0;
+    const Y = s.exercice || new Date().getFullYear(), today = new Date();
+    const ref = Y < today.getFullYear() ? new Date(Y, 11, 31) : Y > today.getFullYear() ? new Date(Y, 0, 31) : today;
+    const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const P = s.dashPeriode || 'exo', refM = ym(ref);
+    let from, to;
+    if (P === 'mois') { from = to = refM; }
+    else if (P === '3m') { from = ym(new Date(ref.getFullYear(), ref.getMonth() - 2, 1)); to = refM; }
+    else if (/^\d{4}-\d{2}$/.test(P)) { from = to = P; }
+    else { from = Y + '-01'; to = refM < Y + '-12' && Y >= today.getFullYear() ? refM : Y + '-12'; }
+    const inR = d => { const m = String(d || '').slice(0, 7); return m >= from && m <= to; };
+    const cli = s.dashClient || '', prod = s.dashProduit || '';
+    const okC = x => !cli || x.clientId === cli;
+    const montant = v => prod ? (v.lignes || []).filter(l => l.produitId === prod).reduce((t, l) => t + num(l.pt), 0) : num(v.totalHT);
+    const ventes = (s.ventes || []).filter(okC), regl = (s.reglementsClients || []).filter(okC), avs = (s.avoirsClients || []).filter(okC);
+    const caDe = test => ventes.filter(v => test(v.date)).reduce((t, v) => t + montant(v), 0);
+    const encDe = test => regl.filter(r => test(r.date)).reduce((t, r) => t + num(r.montant), 0);
+    const ca = caDe(inR), enc = encDe(inR), avoirs = avs.filter(a => inR(a.date)).reduce((t, a) => t + num(a.totalHT), 0);
+    // mois de comparaison : dernier mois de la période et le précédent
+    const [ty, tm] = to.split('-').map(Number), prevM = ym(new Date(ty, tm - 2, 1));
+    const caT = caDe(d => String(d || '').slice(0, 7) === to), caP = caDe(d => String(d || '').slice(0, 7) === prevM);
+    const encT = encDe(d => String(d || '').slice(0, 7) === to), encP = encDe(d => String(d || '').slice(0, 7) === prevM);
+    const delta = (a, b) => b > 0 ? Math.round((a - b) / b * 1000) / 10 : null;
+    const toutExo = P === 'exo';
+    const reste = toutExo ? (s.clients || []).filter(c => !cli || c.id === cli).reduce((t, c) => t + Math.max(0, this.cSolde(c.id)), 0) : Math.max(0, ca - enc - avoirs);
+    const impayees = ventes.filter(v => inR(v.date) && (v.statut || 'Impayé') !== 'Payé' && montant(v) > 0).length;
+    const actifs = new Set(ventes.filter(v => inR(v.date) && montant(v) > 0).map(v => v.clientId));
+    const premiere = {}; (s.ventes || []).forEach(v => { if (!premiere[v.clientId] || v.date < premiere[v.clientId]) premiere[v.clientId] = v.date; });
+    const nouveaux = [...actifs].filter(id => String(premiere[id] || '').slice(0, 7) === to).length;
+    // graphique : mois de la période (au moins 6)
+    const mois = []; let d = new Date(ty, tm - 1, 1);
+    const [fy, fm] = from.split('-').map(Number), nb = Math.min(12, Math.max(6, (ty - fy) * 12 + (tm - fm) + 1));
+    for (let i = nb - 1; i >= 0; i--) { const x = new Date(ty, tm - 1 - i, 1), k = ym(x); mois.push({ k, l: x.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', ''), ca: caDe(dd => String(dd || '').slice(0, 7) === k), enc: encDe(dd => String(dd || '').slice(0, 7) === k) }); }
+    // top clients
+    const parCli = {}; ventes.filter(v => inR(v.date)).forEach(v => { parCli[v.clientId] = (parCli[v.clientId] || 0) + montant(v); });
+    const top = Object.entries(parCli).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, v]) => ({ c: this.gc(id) || { nom: '—' }, v }));
+    // unités vendues par produit
+    const finis = (s.produits || []).filter(p => !this.estMatiere(p));
+    const unites = finis.map(p => ({ p, q: ventes.filter(v => inR(v.date)).reduce((t, v) => t + (v.lignes || []).filter(l => l.produitId === p.id).reduce((u, l) => u + num(l.qte), 0), 0) }))
+      .filter(x => x.q > 0 && (!prod || x.p.id === prod)).sort((a, b) => b.q - a.q);
+    // stock
+    const seuils = s.stockSeuils || {};
+    const stock = finis.map(p => ({ p, q: this.stockQte(p.id), seuil: num(seuils[p.id]) }));
+    const dispo = stock.filter(x => x.q > 0 && x.q > x.seuil).length;
+    const faibles = stock.filter(x => x.q <= 0 || (x.seuil > 0 && x.q <= x.seuil));
+    // livraisons
+    const bls = (s.bonsLivraison || []).filter(okC).filter(b => !prod || (b.lignes || []).some(l => l.produitId === prod))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.numero || '').localeCompare(String(a.numero || ''))).slice(0, 5);
+    const limite = new Date(today.getTime() - 30 * 864e5).toISOString().slice(0, 10);
+    const retard = ventes.filter(v => (v.statut || 'Impayé') !== 'Payé' && String(v.date || '') < limite && montant(v) > 0).length;
+    const blEnCours = (s.bonsLivraison || []).filter(b => (b.statut || 'En cours') !== 'Livré').length;
+    const bcAttente = (s.bonsCommande || []).filter(b => !b.recu).length;
+    return { Y, from, to, prevM, ca, enc, avoirs, reste, impayees, actifs: actifs.size, nouveaux, dCa: delta(caT, caP), dEnc: delta(encT, encP), mois, top, unites, stock, dispo, faibles, bls, retard, blEnCours, bcAttente, toutExo, finis };
+  }
+
+  exporterDashboard(D) {
+    const f = n => String(Math.round(n * 100) / 100).replace('.', ',');
+    const lignes = [['Tableau de bord SONEB – Exercice ' + D.Y], ['Période', this.moisLabel(D.from) + (D.from !== D.to ? ' – ' + this.moisLabel(D.to) : '')], [],
+      ['Chiffre d\'affaires (MRU)', f(D.ca)], ['Encaissé (MRU)', f(D.enc)], ['Reste à encaisser (MRU)', f(D.reste)], ['Clients actifs', D.actifs], [],
+      ['Mois', 'Chiffre d\'affaires', 'Encaissé'], ...D.mois.map(m => [this.moisLabel(m.k), f(m.ca), f(m.enc)]), [],
+      ['Top clients', 'Chiffre d\'affaires'], ...D.top.map(t => [t.c.nom, f(t.v)]), [],
+      ['Produit', 'Unités vendues', 'Stock'], ...D.finis.map(p => [p.designation, f((D.unites.find(u => u.p.id === p.id) || { q: 0 }).q), f(this.stockQte(p.id))])];
+    const csv = '﻿' + lignes.map(l => l.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'SONEB_tableau_de_bord_' + D.Y + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  donut(parts, centre, sous, size = 150) {
+    const h = React.createElement, r = size / 2 - 12, C = 2 * Math.PI * r, tot = parts.reduce((t, p) => t + p.v, 0);
+    let off = 0;
+    return h('svg', { width: size, height: size, viewBox: '0 0 ' + size + ' ' + size, className: 'donut', role: 'img', 'aria-label': centre + ' ' + (sous || '') },
+      h('circle', { cx: size / 2, cy: size / 2, r, fill: 'none', stroke: 'var(--surface-3)', strokeWidth: 22 }),
+      ...parts.filter(p => p.v > 0).map((p, i) => { const len = tot ? p.v / tot * C : 0; const el = h('circle', { key: i, cx: size / 2, cy: size / 2, r, fill: 'none', stroke: p.c, strokeWidth: 22, strokeDasharray: len + ' ' + (C - len), strokeDashoffset: -off, transform: 'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')' }); off += len; return el; }),
+      h('text', { x: size / 2, y: size / 2 + (sous ? 2 : 8), textAnchor: 'middle', className: 'donut-v' }, centre),
+      sous && h('text', { x: size / 2, y: size / 2 + 22, textAnchor: 'middle', className: 'donut-s' }, sous));
+  }
+
   rDashboard() {
-    const h = React.createElement;
-    const { ventes, reglementsClients, clients, fournisseurs, avoirsClients, produits } = this.state;
-    const sum = (a, f) => a.reduce((s, x) => s + (parseFloat(f(x)) || 0), 0);
-    const ca = sum(ventes, v => v.totalHT), enc = sum(reglementsClients, r => r.montant), av = sum(avoirsClients || [], a => a.totalHT);
-    const reste = clients.reduce((s, c) => s + Math.max(0, this.cSolde(c.id)), 0);
-    const dettes = fournisseurs.reduce((s, f) => s + Math.max(0, this.fSolde(f.id)), 0);
-    const exo = this.state.exercice, passe = exo && exo < new Date().getFullYear();
-    const now = passe ? new Date(exo, 11, 31) : new Date(); const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    const mois = ym(now), prev = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-    const caMois = sum(ventes.filter(v => (v.date || '').slice(0, 7) === mois), v => v.totalHT);
-    const caPrev = sum(ventes.filter(v => (v.date || '').slice(0, 7) === prev), v => v.totalHT);
-    const encMois = sum(reglementsClients.filter(r => (r.date || '').slice(0, 7) === mois), r => r.montant);
-    const pct = ca > 0 ? Math.max(0, Math.min(100, Math.round((enc + av) / ca * 100))) : 0;
-    const stockVal = produits.reduce((s, p) => s + Math.max(0, this.stockQte(p.id)) * (p.prix || 0), 0);
-    const seuils = this.state.stockSeuils || {};
-    const ruptures = produits.filter(p => this.stockQte(p.id) <= 0);
-    const sousSeuil = produits.filter(p => this.stockQte(p.id) > 0 && seuils[p.id] > 0 && this.stockQte(p.id) <= seuils[p.id]);
-    const alertes = ruptures.concat(sousSeuil);
-    const moisNom = now.toLocaleDateString('fr-FR', { month: 'long' });
-    const nb = n => this.fmt(Math.round(n));
-    const fig = (label, val, sub, color, subCls) => h('div', { className: 'fig' },
-      h('div', { className: 'fig-l' }, color && h('i', { style: { background: color } }), label),
-      h('div', { className: 'fig-v' }, nb(val), h('small', null, 'MRU')),
-      sub && h('div', { className: 'fig-s' + (subCls ? ' ' + subCls : '') }, sub));
-    const delta = caPrev > 0 ? Math.round((caMois - caPrev) / caPrev * 100) : null;
-
-    // Cuve « niveau d'encaissement »
-    const W = 120, H = 150, lvl = H - (H - 8) * pct / 100;
-    const wave = 'M0 ' + lvl + ' q15 -7 30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 t30 0 V' + (H + 2) + ' H0 Z';
-    const tank = h('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': pct + ' % du chiffre d\'affaires encaissé' },
-      h('defs', null,
-        h('clipPath', { id: 'tk' }, h('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 18 })),
-        h('linearGradient', { id: 'wg', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#4CC3EE' }), h('stop', { offset: 1, stopColor: '#139ED6' }))
-      ),
-      h('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 18, fill: 'rgba(255,255,255,.08)' }),
-      h('g', { clipPath: 'url(#tk)' },
-        h('path', { className: 'wave', d: wave, fill: 'rgba(76,195,238,.45)', transform: 'translate(-20 -3)' }),
-        h('path', { className: 'wave', d: wave, fill: 'url(#wg)', style: { animationDuration: '9s' } })
-      ),
-      [0.25, 0.5, 0.75].map(t => h('line', { key: t, x1: W - 16, x2: W - 6, y1: 4 + (H - 8) * t, y2: 4 + (H - 8) * t, stroke: 'rgba(255,255,255,.55)', strokeWidth: 1.5 })),
-      h('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 18, fill: 'none', stroke: 'rgba(255,255,255,.7)', strokeWidth: 2.5 }),
-      h('text', { x: W / 2, y: H / 2 + 4, textAnchor: 'middle', fill: '#fff', fontSize: 30, fontWeight: 800, fontFamily: 'Public Sans, sans-serif', style: { paintOrder: 'stroke', stroke: 'rgba(11,30,134,.35)', strokeWidth: 4 } }, pct + ' %')
-    );
-
-    // Graphique 12 mois
-    const months = [];
-    for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ k: ym(d), l: d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') }); }
-    const data = months.map(m => ({ ...m, f: sum(ventes.filter(v => (v.date || '').slice(0, 7) === m.k), v => v.totalHT), e: sum(reglementsClients.filter(r => (r.date || '').slice(0, 7) === m.k), r => r.montant) }));
-    const max = Math.max(1, ...data.map(d => Math.max(d.f, d.e)));
-    const step = Math.pow(10, Math.floor(Math.log10(max))); const top = Math.ceil(max / step) * step;
-    const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M' : n >= 1e3 ? Math.round(n / 1e3).toLocaleString('fr-FR') + ' k' : String(Math.round(n));
-    const chart = h('div', { className: 'chart' },
-      h('div', { className: 'chart-plot' },
-        [1, 0.5, 0].map(t => h('div', { key: t, className: 'chart-grid', style: { bottom: (t * 100) + '%' } }, h('span', null, short(top * t)))),
-        ...data.map(d => h('div', { key: d.k, className: 'chart-col', title: this.moisLabel(d.k) + '\nFacturé : ' + this.fmt(d.f) + ' MRU\nEncaissé : ' + this.fmt(d.e) + ' MRU' },
-          h('div', { className: 'chart-bars' },
-            h('div', { style: { height: (d.f / top * 100) + '%', background: 'var(--brand-3)' } }),
-            h('div', { style: { height: (d.e / top * 100) + '%', background: 'var(--aqua)' } })
-          )))
-      ),
-      h('div', { className: 'chart-x' }, ...data.map(d => h('span', { key: d.k }, d.l)))
-    );
-
-    const debiteurs = clients.map(c => ({ c, s: this.cSolde(c.id) })).filter(x => x.s > 0.5).sort((a, b) => b.s - a.s).slice(0, 5);
-    const maxDebt = debiteurs.length ? debiteurs[0].s : 1;
-    const recent = [...ventes].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
-    const recentRegl = [...reglementsClients].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
+    const h = React.createElement, s = this.state, D = this.dashData();
+    const nb = n => this.fmt(Math.round(n)), cloud = s.cloud || {};
     const go = (module, extra = {}) => this.setState({ module, search: '', ...extra });
+    const moisCourt = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', ''); };
+    const chip = (d, inverse) => d === null ? h('span', { className: 'kpi-chip is-na' }, 'pas de comparaison') : h('span', { className: 'kpi-chip ' + ((d >= 0) !== !!inverse ? 'is-up' : 'is-down') }, (d >= 0 ? '↑ +' : '↓ ') + String(d).replace('.', ',') + ' %');
+    const kpi = (cls, ic, label, val, unit, extra) => h('div', { className: 'kpi ' + cls },
+      h('div', { className: 'kpi-ic', 'aria-hidden': true }, this.icon(ic, { size: 28, strokeWidth: 2 })),
+      h('div', { className: 'kpi-b' }, h('div', { className: 'kpi-l' }, label), h('div', { className: 'kpi-v' }, val, unit && h('small', null, unit)), h('div', { className: 'kpi-x' }, extra)));
+    const compare = moisCourt(D.to) + ' vs ' + moisCourt(D.prevM);
+    const COLORS = ['#1A4FE0', '#1FA8E6', '#2BC37A', '#F5B700', '#F0609E', '#8B5CF6', '#14B8A6', '#F97316'];
+    const PS = D.finis.map(p => ({ v: p.id, l: this.courtProduit(p) }));
+    const sel = (lbl, ic, value, onChange, opts) => h('label', { className: 'db-f' }, ic && this.icon(ic, { size: 17 }), h('span', null, lbl),
+      h('select', { className: 'inp', value, onChange: e => onChange(e.target.value) }, ...opts.map(o => h('option', { key: o.v, value: o.v }, o.l))));
+    const moisOpts = []; for (let m = 1; m <= 12; m++) { const k = D.Y + '-' + String(m).padStart(2, '0'); moisOpts.push({ v: k, l: this.moisLabel(k) }); }
+
+    // Graphique barres + courbe
+    const large = (s.vw || window.innerWidth) <= 1560 && (s.vw || window.innerWidth) > 760;
+    const W = large ? 1000 : 560, H = large ? 260 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
+    const max = Math.max(1, ...D.mois.map(m => Math.max(m.ca, m.enc)));
+    const stp = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / stp) * stp;
+    const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
+    const cw = pw / D.mois.length, bw = Math.min(26, cw * 0.3), yv = v => T + ph - v / top * ph;
+    const hov = s.dashHover != null && D.mois[s.dashHover] ? s.dashHover : (() => { for (let i = D.mois.length - 1; i >= 0; i--) if (D.mois[i].ca || D.mois[i].enc) return i; return D.mois.length - 1; })();
+    const pts = D.mois.map((m, i) => [L + cw * i + cw / 2 - bw / 2, yv(m.ca)]);
+    const hm = D.mois[hov], hx = L + cw * hov + cw / 2;
+    const chart = h('div', { className: 'db-chart' },
+      h('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Chiffre d\'affaires et encaissements par mois', onMouseLeave: () => this.setState({ dashHover: null }) },
+        [0, 0.25, 0.5, 0.75, 1].map(t => h('g', { key: t }, h('line', { x1: L, x2: W - 10, y1: yv(top * t), y2: yv(top * t), stroke: 'var(--line)', strokeDasharray: t ? '3 4' : '' }),
+          h('text', { x: L - 8, y: yv(top * t) + 4, textAnchor: 'end', className: 'ax' }, short(top * t)))),
+        ...D.mois.map((m, i) => { const x = L + cw * i + cw / 2; return h('g', { key: m.k, onMouseEnter: () => this.setState({ dashHover: i }) },
+          h('rect', { x: L + cw * i, y: T, width: cw, height: ph, fill: i === hov ? 'rgba(26,79,224,.05)' : 'transparent' }),
+          h('rect', { x: x - bw - 1, y: yv(m.ca), width: bw, height: Math.max(0, T + ph - yv(m.ca)), rx: 3, fill: 'url(#gCa)' }),
+          h('rect', { x: x + 1, y: yv(m.enc), width: bw, height: Math.max(0, T + ph - yv(m.enc)), rx: 3, fill: 'url(#gEnc)' }),
+          h('text', { x, y: H - 6, textAnchor: 'middle', className: 'ax' + (i === hov ? ' on' : '') }, m.l)); }),
+        h('defs', null,
+          h('linearGradient', { id: 'gCa', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#2563EB' }), h('stop', { offset: 1, stopColor: '#1238B8' })),
+          h('linearGradient', { id: 'gEnc', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#4FD1F5' }), h('stop', { offset: 1, stopColor: '#16A6DD' }))),
+        h('polyline', { points: pts.map(p => (p[0] + bw / 2) + ',' + p[1]).join(' '), fill: 'none', stroke: '#1238B8', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }),
+        ...pts.map((p, i) => h('circle', { key: i, cx: p[0] + bw / 2, cy: p[1], r: i === hov ? 5.5 : 4, fill: '#fff', stroke: '#1238B8', strokeWidth: 2.5, pointerEvents: 'none' }))),
+      hm && h('div', { className: 'db-tip', style: { left: (hx / W * 100) + '%', top: Math.max(0, yv(Math.max(hm.ca, hm.enc)) / H * 100 - 30) + '%', transform: hx / W > 0.55 ? 'translateX(calc(-100% - 14px))' : 'translateX(14px)' } },
+        h('b', null, this.moisLabel(hm.k)), h('div', null, 'CA : ', h('strong', null, nb(hm.ca) + ' MRU')), h('div', null, 'Enc. : ', h('strong', null, nb(hm.enc) + ' MRU'))));
+
+    const tauxDispo = D.stock.length ? Math.round(D.dispo / D.stock.length * 100) : 0;
+    const totU = D.unites.reduce((t, u) => t + u.q, 0);
+    const bottle = big => h('svg', { width: big ? 18 : 14, height: 22, viewBox: '0 0 18 26', 'aria-hidden': true, className: 'btl' },
+      big ? h('path', { d: 'M6 1h6v3l2 2v2c2 1 3 3 3 5v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V13c0-2 1-4 3-5V6l2-2z', fill: '#1A6FE0' }) : h('path', { d: 'M7 1h4v3l2 3v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7l2-3z', fill: '#1A8FE0' }));
+    const statutBL = b => { const st = b.statut || 'En cours'; return h('span', { className: 'db-st ' + (st === 'Livré' ? 'is-ok' : 'is-cours') }, this.icon(st === 'Livré' ? 'check-circle' : 'refresh', { size: 14 }), st === 'Livré' ? 'Livrée' : 'En cours'); };
+    const alertes = [
+      D.faibles.length && { t: 'danger', ic: 'alert-circle', l: D.faibles.length === D.stock.length ? 'Aucun stock enregistré pour les produits' : 'Stock faible : ' + D.faibles.slice(0, 3).map(x => this.courtProduit(x.p) + ' (' + this.fmt(x.q) + ')').join(', ') + (D.faibles.length > 3 ? '…' : ''), go: () => go('etatStock') },
+      D.retard && { t: 'warn', ic: 'alert-circle', l: D.retard + ' facture(s) impayée(s) depuis plus de 30 jours', go: () => go('factures') },
+      D.blEnCours && { t: 'info', ic: 'truck', l: D.blEnCours + ' bon(s) de livraison en cours', go: () => go('bonsLivraison') },
+      D.bcAttente && { t: 'ok', ic: 'cart', l: D.bcAttente + ' bon(s) de commande en attente de réception', go: () => go('bonsCommande') },
+    ].filter(Boolean);
+    const exos = (cloud.exercices || []).length ? cloud.exercices.map(e => ({ v: String(e.annee), l: String(e.annee) + (e.statut === 'clos' ? ' (clôturé)' : '') })) : [{ v: String(D.Y), l: String(D.Y) }];
 
     return h('div', { style: { flex: 1, overflow: 'auto' } },
-      this.pgHdr(exo ? 'Situation commerciale ' + exo : 'Situation commerciale', (passe ? 'Exercice clôturé, au ' : '') + now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()), [
-        this.btn('Enregistrer un règlement', () => this.openFrm('reglCli', {}), { background: 'var(--surface)' }),
-        this.btn('+ Nouvelle facture', () => { this.setState({ module: 'factures' }); this.openDoc('facture', {}); }, { background: 'var(--primary)', color: 'white' })
-      ]),
-      h('div', { className: 'dash' },
-        h('section', { className: 'hero', 'aria-label': 'Chiffres clés' },
-          h('div', { className: 'figs' },
-            fig('Chiffre d\'affaires', ca, ventes.length + ' factures émises', 'var(--brand-3)'),
-            fig('Encaissé', enc, 'Plus ' + nb(av) + ' MRU d\'avoirs', 'var(--aqua)'),
-            fig('Reste à encaisser', reste, debiteurs.length ? clients.filter(c => this.cSolde(c.id) > 0.5).length + ' client(s) débiteur(s)' : 'Aucun client débiteur', 'var(--danger)'),
-            fig('Facturé en ' + moisNom, caMois, delta === null ? 'Rien à comparer le mois dernier' : (delta >= 0 ? '+' : '') + delta + ' % par rapport au mois dernier', null, delta === null ? '' : delta >= 0 ? 'up' : 'down'),
-            fig('Encaissé en ' + moisNom, encMois, caMois > 0 ? Math.round(encMois / caMois * 100) + ' % du facturé du mois' : 'Aucune facture ce mois-ci'),
-            fig('Dettes fournisseurs', dettes, fournisseurs.filter(f => this.fSolde(f.id) > 0.5).length + ' fournisseur(s) à payer')
-          ),
-          h('div', { className: 'tank' },
-            h('div', { className: 'tank-l' }, 'Niveau d\'encaissement'),
-            tank,
-            h('div', { className: 'tank-s' }, 'Règlements et avoirs', h('br'), 'rapportés au chiffre d\'affaires')
-          )
+      h('div', { className: 'db' },
+        h('section', { className: 'db-hero' },
+          h('div', { className: 'db-hero-ic', 'aria-hidden': true }, this.icon('bar-chart-2', { size: 30, strokeWidth: 2.6 })),
+          h('div', { className: 'db-hero-t' },
+            h('h1', null, 'Tableau de bord', h('span', null, ' – Exercice ' + D.Y)),
+            h('p', null, 'Gestion commerciale · Ventes · Livraisons · Stocks · Encaissements')),
+          h('svg', { className: 'db-hero-art', viewBox: '0 0 420 130', 'aria-hidden': true },
+            h('defs', null, h('linearGradient', { id: 'hb', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#E8F6FF' }), h('stop', { offset: 1, stopColor: '#7CC8F5' })),
+              h('linearGradient', { id: 'hw', x1: 0, y1: 0, x2: 1, y2: 0 }, h('stop', { offset: 0, stopColor: 'rgba(63,169,245,0)' }), h('stop', { offset: 1, stopColor: 'rgba(63,169,245,.55)' }))),
+            h('path', { d: 'M0 112 C60 96 110 124 170 108 S290 90 340 104 S400 116 420 100 V130 H0Z', fill: 'url(#hw)' }),
+            ...[[150, 48, 0.55], [182, 40, 0.62], [214, 46, 0.58]].map(([x, y, sc], i) => h('g', { key: 'p' + i, transform: 'translate(' + x + ' ' + y + ') scale(' + sc + ')' },
+              h('path', { d: 'M18 0h14v10l6 10v100a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8V20l6-10z', fill: 'url(#hb)', stroke: '#5DB2EC', strokeWidth: 2 }),
+              h('rect', { x: 12, y: 62, width: 26, height: 26, fill: '#1A4FE0' }), h('rect', { x: 16, y: -6, width: 18, height: 8, rx: 2, fill: '#1A4FE0' }))),
+            ...[[262, 12, 1], [340, 22, 0.92]].map(([x, y, sc], i) => h('g', { key: 'g' + i, transform: 'translate(' + x + ' ' + y + ') scale(' + sc + ')' },
+              h('path', { d: 'M24 0h22v12l10 8c10 6 14 14 14 24v56a10 10 0 0 1-10 10H10A10 10 0 0 1 0 100V44c0-10 4-18 14-24l10-8z', fill: 'url(#hb)', stroke: '#5DB2EC', strokeWidth: 2 }),
+              h('rect', { x: 22, y: -8, width: 26, height: 10, rx: 3, fill: '#1A4FE0' }),
+              h('text', { x: 35, y: 64, textAnchor: 'middle', fontSize: 11, fontWeight: 800, fill: '#0B2FA6' }, 'Mana'), h('text', { x: 35, y: 77, textAnchor: 'middle', fontSize: 10, fontWeight: 800, fill: '#0B2FA6' }, 'Benichab'))))
         ),
-        alertes.length > 0 && h('div', { className: 'alert-strip', role: 'status' },
-          this.icon('alert-circle', { size: 18 }),
-          h('span', null, [ruptures.length ? (ruptures.length === produits.length ? 'Aucun produit n\'a de stock enregistré' : ruptures.length + ' produit(s) en rupture de stock') : '', sousSeuil.length ? sousSeuil.length + ' produit(s) sous le seuil minimal' : ''].filter(Boolean).join(', ') + '. Valeur du stock disponible : ' + nb(stockVal) + ' MRU.'),
-          this.btn('Voir l\'état du stock', () => go('etatStock'), { background: 'var(--surface)', padding: '4px 10px' })
-        ),
-        h('div', { className: 'grid2' },
+        h('div', { className: 'db-filters' },
+          sel('Exercice', 'calendar', String(D.Y), v => this.changerExercice(parseInt(v, 10)), exos),
+          sel('Période', null, s.dashPeriode || 'exo', v => this.setState({ dashPeriode: v }), [{ v: 'exo', l: 'Tout l\'exercice' }, { v: '3m', l: '3 derniers mois' }, { v: 'mois', l: 'Mois en cours' }, ...moisOpts]),
+          sel('Produit', null, s.dashProduit || '', v => this.setState({ dashProduit: v }), [{ v: '', l: 'Tous les produits' }, ...PS]),
+          sel('Client', null, s.dashClient || '', v => this.setState({ dashClient: v }), [{ v: '', l: 'Tous les clients' }, ...(s.clients || []).map(c => ({ v: c.id, l: c.nom }))]),
+          h('div', { className: 'db-f-act' },
+            this.btn('Exporter', () => this.exporterDashboard(D), { background: 'var(--surface)' }),
+            this.btn('+ Nouvelle facture', () => { this.setState({ module: 'factures' }); this.openDoc('facture', {}); }, { background: 'var(--primary)', color: 'white' }))),
+        h('div', { className: 'kpis' },
+          kpi('k-blue', 'coins', 'Chiffre d\'affaires', nb(D.ca), ' MRU', [chip(D.dCa), h('span', { key: 'c' }, compare)]),
+          kpi('k-green', 'credit-card', 'Encaissé', nb(D.enc), ' MRU', [chip(D.dEnc), h('span', { key: 'c' }, s.dashProduit ? 'tous produits' : compare)]),
+          kpi('k-amber', 'hourglass', 'Reste à encaisser', nb(D.reste), ' MRU', [h('span', { key: 'n', className: 'kpi-chip is-warn' }, D.impayees + ' facture(s)'), h('span', { key: 'c' }, D.toutExo ? 'soldes clients' : 'non soldée(s)')]),
+          kpi('k-violet', 'users', 'Clients actifs', String(D.actifs), null, [h('span', { key: 'n', className: 'kpi-chip is-up' }, '+' + D.nouveaux), h('span', { key: 'c' }, 'nouveau(x) en ' + moisCourt(D.to))])),
+        h('div', { className: 'db-row' },
+          h('section', { className: 'panel db-w2' },
+            h('div', { className: 'panel-h' }, h('h2', null, 'Évolution du chiffre d\'affaires et des encaissements'),
+              h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: '#1A4FE0', borderRadius: 9 } }), 'Chiffre d\'affaires'), h('span', null, h('i', { style: { background: '#2BB8EE', borderRadius: 9 } }), 'Encaissé'))),
+            chart),
           h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, 'Facturé et encaissé, 12 derniers mois'),
-              h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: 'var(--brand-3)' } }), 'Facturé'), h('span', null, h('i', { style: { background: 'var(--aqua)' } }), 'Encaissé'))),
-            chart
-          ),
+            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bar-chart-2', { size: 18, color: 'var(--primary)' }), ' Niveau des stocks'), h('button', { className: 'lnk', onClick: () => go('etatStock') }, 'Détail')),
+            h('div', { className: 'db-split' },
+              this.donut([{ v: D.dispo, c: '#1A6FE0' }, { v: D.stock.length - D.dispo, c: '#D6E4FA' }], tauxDispo + ' %', 'disponibilité', 140),
+              h('ul', { className: 'db-list' }, ...D.stock.map(x => h('li', { key: x.p.id, className: x.q <= 0 || (x.seuil && x.q <= x.seuil) ? 'is-low' : '' },
+                bottle(/gal|10 ?l|5 ?l/i.test(x.p.designation)), h('span', null, this.courtProduit(x.p)), h('b', null, this.fmt(x.q) + ' u')))))),
           h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, 'Clients à relancer'), h('button', { className: 'lnk', onClick: () => go('clients') }, 'Tous les clients')),
-            debiteurs.length === 0 ? h('div', { className: 'empty' }, 'Aucun client n\'a de solde à payer.') :
-            h('div', null, ...debiteurs.map(x => h('div', { key: x.c.id, className: 'list-row' },
-              h('button', { className: 'list-btn', onClick: () => go('releveCli', { selClientId: x.c.id }), title: 'Ouvrir le relevé de ' + x.c.nom },
-                h('div', { className: 'list-main' },
-                  h('div', { className: 'list-t' }, x.c.nom),
-                  h('div', { className: 'debt-bar' }, h('div', { style: { width: Math.max(3, x.s / maxDebt * 100) + '%' } }))
-                ),
-                h('div', { className: 'list-v', style: { color: 'var(--danger)' } }, nb(x.s), ' MRU')
-              ))))
-          )
-        ),
-        h('div', { className: 'grid2' },
+            h('div', { className: 'panel-h' }, h('h2', null, this.icon('award', { size: 18, color: '#C99A00' }), ' Top 5 clients', h('small', null, ' (chiffre d\'affaires)'))),
+            D.top.length ? h('ol', { className: 'db-top' }, ...D.top.map((t, i) => h('li', { key: i },
+              h('span', { className: 'rk rk' + (i + 1) }, i + 1), h('button', { className: 'db-top-n', onClick: () => go('releveCli', { selClientId: t.c.id }) }, t.c.nom), h('b', null, nb(t.v) + ' MRU'))))
+              : h('div', { className: 'empty' }, 'Aucune vente sur la période.'))),
+        h('div', { className: 'db-row' },
+          h('section', { className: 'panel db-w2' },
+            h('div', { className: 'panel-h' }, h('h2', null, this.icon('truck', { size: 18, color: 'var(--primary)' }), ' Dernières livraisons'), h('button', { className: 'lnk', onClick: () => go('bonsLivraison') }, 'Voir tout →')),
+            D.bls.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl db-tbl' },
+              h('thead', null, h('tr', null, ...['N° BL', 'Date', 'Client', 'Produit', 'Quantité', 'Statut'].map(x => h('th', { key: x, className: x === 'Quantité' ? 'r' : '' }, x)))),
+              h('tbody', null, ...D.bls.map(b => { const l0 = (b.lignes || []).find(l => l.produitId) || (b.lignes || [])[0] || {}; const q = (b.lignes || []).reduce((t, l) => t + (parseFloat(l.qte) || 0), 0);
+                return h('tr', { key: b.id }, h('td', null, b.numero), h('td', null, this.fmtD(b.date)), h('td', null, (this.gc(b.clientId) || {}).nom || '—'),
+                  h('td', null, l0.produitId ? this.courtProduit(this.gp(l0.produitId)) : (l0.designation || '—')), h('td', { className: 'r' }, this.fmt(q) + ' u'), h('td', null, statutBL(b))); }))))
+              : h('div', { className: 'empty' }, 'Aucun bon de livraison.')),
           h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, 'Dernières factures'), h('button', { className: 'lnk', onClick: () => go('factures') }, 'Toutes les factures')),
-            recent.length === 0 ? h('div', { className: 'empty' }, 'Aucune facture pour le moment.') :
-            h('div', null, ...recent.map(v => h('div', { key: v.id, className: 'list-row' },
-              h('div', { className: 'list-main' }, h('div', { className: 'list-t' }, this.gc(v.clientId)?.nom || '—'), h('div', { className: 'list-s' }, 'N° ' + v.numero + ', le ' + this.fmtD(v.date) + (v.objet ? ' — ' + v.objet : ''))),
-              h('div', { className: 'list-v' }, h('div', null, this.fmt(v.totalHT) + ' MRU'), this.stBadge(v.statut || 'Impayé'))
-            )))
-          ),
-          h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, 'Derniers règlements'), h('button', { className: 'lnk', onClick: () => go('reglCli') }, 'Tous les règlements')),
-            recentRegl.length === 0 ? h('div', { className: 'empty' }, 'Aucun règlement enregistré.') :
-            h('div', null, ...recentRegl.map(r => h('div', { key: r.id, className: 'list-row' },
-              h('div', { className: 'list-main' }, h('div', { className: 'list-t' }, this.gc(r.clientId)?.nom || '—'), h('div', { className: 'list-s' }, this.fmtD(r.date) + (r.mode ? ', ' + r.mode.toLowerCase() : '') + (r.reference ? ' — ' + r.reference : ''))),
-              h('div', { className: 'list-v', style: { color: 'var(--success)' } }, '+' + this.fmt(r.montant) + ' MRU')
-            )))
-          )
-        )
-      )
-    );
+            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bar-chart-2', { size: 18, color: 'var(--primary)' }), ' Répartition des ventes (unités)')),
+            D.unites.length ? h('div', { className: 'db-split' },
+              this.donut(D.unites.map((u, i) => ({ v: u.q, c: COLORS[i % COLORS.length] })), totU >= 1e6 ? (totU / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M' : this.fmt(totU), 'unités', 140),
+              h('ul', { className: 'db-list' }, ...D.unites.map((u, i) => h('li', { key: u.p.id }, h('i', { className: 'dot', style: { background: COLORS[i % COLORS.length] } }), h('span', null, this.courtProduit(u.p)),
+                h('b', null, this.fmt(u.q) + ' (' + (u.q / totU * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %)')))))
+              : h('div', { className: 'empty' }, 'Aucune ligne de facture liée à un produit sur la période.')),
+          h('section', { className: 'panel db-alerts' },
+            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bell', { size: 18, color: 'var(--danger)' }), ' Alertes et actions', alertes.length ? h('span', { className: 'db-n' }, alertes.length) : null)),
+            alertes.length ? h('div', { className: 'db-al' }, ...alertes.map((a, i) => h('button', { key: i, className: 'db-al-i is-' + a.t, onClick: a.go },
+              h('span', { className: 'db-al-ic' }, this.icon(a.ic, { size: 16, strokeWidth: 2.2 })), h('span', null, a.l), this.icon('chevron', { size: 16 }))))
+              : h('div', { className: 'empty' }, 'Rien à signaler.')))
+      ));
   }
 
   loadMembres() {
