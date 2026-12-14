@@ -1175,7 +1175,7 @@ class SonebApp extends React.Component {
 
   produitsPour(type) {
     const ps = this.state.produits || [];
-    if (this.estAchat(type)) return [...ps.filter(p => this.estMatiere(p)), ...ps.filter(p => !this.estMatiere(p))];
+    if (this.estAchat(type)) return ps.filter(p => this.estMatiere(p));
     return ps.filter(p => !this.estMatiere(p));
   }
 
@@ -1210,6 +1210,14 @@ class SonebApp extends React.Component {
   }
 
   champsAchat(type, ui) {
+    const h = React.createElement;
+    const champs = this.champsAchatBase(type, ui);
+    if (this.produitsPour(type).length) return champs;
+    return h('div', null, champs, h('div', { role: 'note', style: { margin: '0 0 14px', padding: '9px 14px', borderRadius: 8, background: 'var(--warning-soft)', border: '1px solid var(--warning-line)', color: 'var(--warning-ink)', fontSize: 13 } },
+      'Aucune matière première enregistrée. Créez-les d\'abord dans « Produits et tarifs » → « Nouvelle matière première » pour les choisir dans les lignes.'));
+  }
+
+  champsAchatBase(type, ui) {
     const h = React.createElement; const { form } = this.state; const { FLD, INP, R2 } = ui;
     if (type === 'bc') return R2(FLD('Livraison souhaitée le', INP('dateLivraison', { t: 'date' })), FLD('Lieu de livraison', INP('lieuLivraison', { ph: 'Ex : usine, dépôt…' })));
     const bcs = (this.state.bonsCommande || []).filter(b => b.fournisseurId === form.fournisseurId && (!b.ffRef || b.id === form.bcId));
