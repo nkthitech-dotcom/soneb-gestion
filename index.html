@@ -1138,6 +1138,34 @@ class SonebApp extends React.Component {
       + '</div>';
   }
 
+  poDuBL(doc) {
+    const clean = v => String(v == null ? '' : v).trim();
+    const ref = clean(doc.facRef);
+    let po = clean(doc.poNum);
+    if (po && ref && po === ref) po = '';
+    if (!po && ref) { const f = (this.state.ventes || []).find(v => clean(v.numero) === ref); if (f) po = clean(f.poNum); }
+    return po;
+  }
+
+  devisToFac(d) {
+    if (!confirm('Convertir ce devis en facture client ?')) return;
+    const s = this.state, p = s.parametres || {}, num = s.numFacture;
+    const numero = this.buildNum(p.facPrefixe || 'FAC', num, p.facPad || 4, p.facAnne);
+    const fac = { id: this.uid(), numero, date: this.today(), clientId: d.clientId, objet: d.objet, poNum: String(d.poNum || '').trim(), devisRef: d.numero, lignes: d.lignes, totalHT: d.totalHT, statut: 'Impayé' };
+    this.save({ ventes: [...s.ventes, fac], numFacture: num + 1, devis: s.devis.map(x => x.id === d.id ? { ...x, statut: 'Accepté' } : x) });
+    this.flash('success', 'Facture ' + fac.numero + ' créée depuis le devis ' + d.numero + (fac.poNum ? ' (PO ' + fac.poNum + ')' : ''));
+  }
+
+  factureToBL(fac) {
+    if (!confirm('Créer un Bon de Livraison depuis la facture ' + fac.numero + ' ?')) return;
+    const s = this.state, p = s.parametres || {};
+    const numero = this.buildNum(p.blPrefixe || 'BL', s.numBL, p.blPad || 4, p.blAnne);
+    const bl = { id: this.uid(), numero, date: this.today(), clientId: fac.clientId, objet: fac.objet, poNum: String(fac.poNum || '').trim(), facRef: fac.numero, lignes: fac.lignes || [], totalHT: fac.totalHT, statut: 'En cours' };
+    this.save({ bonsLivraison: [...s.bonsLivraison, bl], numBL: s.numBL + 1 });
+    this.flash('success', 'BL N° ' + numero + ' créé' + (bl.poNum ? ' avec le PO ' + bl.poNum : ' (la facture n\'a pas de PO : vous pouvez l\'ajouter sur le BL)'));
+    this.setState({ module: 'bonsLivraison' });
+  }
+
   cSolde(cId) {
     const cl = this.gc(cId);
     const d = this.state.ventes.filter(v => v.clientId === cId).reduce((s, v) => s + (v.totalHT || 0), 0);
@@ -1974,14 +2002,6 @@ class SonebApp extends React.Component {
     this.save(upd);
     if(sorties.length) this.flash('success','BL livré — '+sorties.length+' sortie(s) de stock générée(s) automatiquement');
     else this.flash('success','BL marqué comme livré');
-  }
-
-  devisToFac(d) {
-    if(!confirm('Convertir ce devis en facture client ?')) return;
-    const num=this.state.numFacture;
-    const fac={id:this.uid(),numero:'FAC-'+this.pad(num),date:this.today(),clientId:d.clientId,objet:d.objet,poNum:d.numero,lignes:d.lignes,totalHT:d.totalHT,statut:'Impayé'};
-    this.save({ventes:[...this.state.ventes,fac],numFacture:num+1,devis:this.state.devis.map(x=>x.id===d.id?{...x,statut:'Accepté'}:x)});
-    this.flash('success','Facture '+fac.numero+' créée depuis le devis');
   }
 
   moisLabel(ym) {
@@ -3200,17 +3220,6 @@ class SonebApp extends React.Component {
     else this.flash('error','Autorisez les pop-ups pour imprimer');
   }
 
-  factureToBL(fac) {
-    if(!confirm('Créer un Bon de Livraison depuis la facture '+fac.numero+' ?')) return;
-    const {numBL}=this.state;
-    const year=new Date().getFullYear();
-    const numero=this.pad(numBL,4)+'/'+year;
-    const bl={id:this.uid(),numero,date:this.today(),clientId:fac.clientId,objet:fac.objet,poNum:fac.poNum||fac.numero,facRef:fac.numero,lignes:fac.lignes||[],totalHT:fac.totalHT,statut:'En cours'};
-    this.save({bonsLivraison:[...this.state.bonsLivraison,bl],numBL:numBL+1});
-    this.flash('success','BL N° '+numero+' créé depuis '+fac.numero);
-    this.setState({module:'bonsLivraison'});
-  }
-
   buildBLHtml(doc) {
     const client=this.gc(doc.clientId)||{};
     const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:150px;}.dtbox{background:#c8c8c8;padding:5px 20px;display:inline-block;}.dtxt{font-size:24px;font-weight:900;letter-spacing:1px;color:#0a0a0a;}table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:700;color:#0f172a;letter-spacing:0.02em;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:8px 10px;border:1px solid #e2e8f0;vertical-align:middle;}.sig{margin-top:34px;display:flex;justify-content:space-between;align-items:flex-start;page-break-inside:avoid;break-inside:avoid;}.sb{border-top:1px solid #94a3b8;width:200px;text-align:center;padding-top:6px;font-size:13px;color:#475569;font-style:italic;font-weight:700;}@media print{body{margin-bottom:150px;}}';
@@ -3221,11 +3230,11 @@ class SonebApp extends React.Component {
       +'<div style="padding:14px 22px;">'
       +'<div style="text-align:right;margin-bottom:12px;">'
       +'<div style="font-size:13px;color:#555;margin-bottom:5px;">Nouakchott, le '+this.fmtD(doc.date)+'</div>'
-      +this.titreDoc('BON LIVRAISON',doc)
+      +this.titreDoc('BON LIVRAISON',{...doc,poNum:this.poDuBL(doc)})
       +'</div>'
       +'<div style="display:flex;align-items:flex-start;margin:12px 0;border-bottom:2px solid #222;padding-bottom:8px;"><div style="font-size:14px;font-weight:bold;margin-right:16px;min-width:50px;padding-top:2px;">Client</div><div style="border-left:3px solid #0284c7;padding-left:10px;line-height:1.9;"><strong>'+(client.nom||'—')+'</strong><br>'+(client.adresse||'')+(client.ville?' '+client.ville:'')+(client.nif?'<br>NIF : '+client.nif:'')+'</div></div>'
       +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')
-      +(doc.facRef?'<div style="margin:4px 0 10px;font-size:13px;color:#64748b;">Réf. Facture : '+doc.facRef+'</div>':'')
+      
       +'<table><thead><tr><th style="width:100px;">DATE</th><th class="r" style="width:90px;">Qté</th><th>Désignation</th></tr></thead>'
       +'<tbody>'+lignes+blanks+'</tbody></table>'
       +'<div style="margin:10px 0;font-size:13px;line-height:1.7;">Arrêtée la livraison à la quantité ci-dessus.</div>'
