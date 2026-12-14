@@ -629,9 +629,9 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
   'use strict';
   var CFG = window.SONEB_CONFIG;
   var COLLECTIONS = ['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients',
-    'reglementsClients','facturesFournisseurs','reglementsFournisseurs','stockMouvements','inventaires'];
-  var SETTINGS = ['numFacture','numDevis','numBL','numFF','numAvoir','parametres','stockSeuils','inventaireActif','cachet','entete','pied'];
-  var PER_YEAR = ['numFacture','numDevis','numBL','numFF','numAvoir','inventaireActif'];
+    'reglementsClients','facturesFournisseurs','reglementsFournisseurs','stockMouvements','inventaires','bonsCommande'];
+  var SETTINGS = ['numFacture','numDevis','numBL','numFF','numBC','numAvoir','parametres','stockSeuils','inventaireActif','cachet','entete','pied'];
+  var PER_YEAR = ['numFacture','numDevis','numBL','numFF','numBC','numAvoir','inventaireActif'];
   var LS_CACHE = 'soneb_cache_v3', LS_PENDING = 'soneb_pending_v2';
   var SEP = '\u0001';
 
@@ -1067,6 +1067,8 @@ class SonebApp extends React.Component {
   constructor(props) {
     super(props);
     if (props && props.initial) Object.assign(this.state, props.initial);
+    if (!Array.isArray(this.state.bonsCommande)) this.state.bonsCommande = [];
+    if (!this.state.numBC) this.state.numBC = 1;
     this.state.navOpen = false;
     this.state.cloud = window.SONEB_CLOUD ? window.SONEB_CLOUD.info() : { status: 'local' };
     this.state.membres = null;
@@ -1107,7 +1109,7 @@ class SonebApp extends React.Component {
 
   seedInitial() {
     // Base vide : on y enregistre les données de départ du fichier d'origine
-    const keys = ['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','numFacture','numDevis','numBL','numFF','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
+    const keys = ['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','bonsCommande','numFacture','numDevis','numBL','numFF','numBC','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
     const ns = {}; keys.forEach(k => { ns[k] = this.state[k]; });
     this.save(ns);
     if (window.SONEB_CLOUD) window.SONEB_CLOUD.markInitialized();
@@ -1126,13 +1128,13 @@ class SonebApp extends React.Component {
     this._flashT = setTimeout(() => this.setState({ alert: null }), type === 'error' ? 5000 : 3500);
   }
 
-  titreDoc(titre, doc) {
+  titreDoc(titre, doc, haut) {
     const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const po = String(doc.poNum || '').trim().replace(/^PO\s*[-:–]?\s*/i, '');
     const F = "font-family:Verdana,Tahoma,'DejaVu Sans',Arial,sans-serif;font-weight:700;color:#000;line-height:1.15;";
     const G = '-webkit-print-color-adjust:exact;print-color-adjust:exact;';
     return '<div style="display:inline-block;min-width:250px;text-align:center;' + F + '">'
-      + (po ? '<div style="font-size:22px;margin-bottom:6px;white-space:nowrap;">PO-' + esc(po) + '</div>' : '')
+      + (haut ? '<div style="font-size:22px;margin-bottom:6px;white-space:nowrap;">' + esc(haut) + '</div>' : po ? '<div style="font-size:22px;margin-bottom:6px;white-space:nowrap;">PO-' + esc(po) + '</div>' : '')
       + '<div style="background:#a7a8a7;' + G + 'padding:5px 16px;font-size:29px;white-space:nowrap;">' + esc(titre) + '</div>'
       + '<div style="font-size:26px;margin-top:8px;white-space:nowrap;">N° ' + esc(doc.numero) + '</div>'
       + '</div>';
@@ -1164,6 +1166,245 @@ class SonebApp extends React.Component {
     this.save({ bonsLivraison: [...s.bonsLivraison, bl], numBL: s.numBL + 1 });
     this.flash('success', 'BL N° ' + numero + ' créé' + (bl.poNum ? ' avec le PO ' + bl.poNum : ' (la facture n\'a pas de PO : vous pouvez l\'ajouter sur le BL)'));
     this.setState({ module: 'bonsLivraison' });
+  }
+
+  // ── Achats : matières premières, bons de commande, factures fournisseurs ──
+  estAchat(type) { return type === 'ff' || type === 'bc'; }
+
+  estMatiere(p) { return !!p && p.categorie === 'Matière première'; }
+
+  produitsPour(type) {
+    const ps = this.state.produits || [];
+    if (this.estAchat(type)) return [...ps.filter(p => this.estMatiere(p)), ...ps.filter(p => !this.estMatiere(p))];
+    return ps.filter(p => !this.estMatiere(p));
+  }
+
+  uligne(i, k, v) {
+    const ls = [...this.state.formLignes]; ls[i] = { ...ls[i], [k]: v };
+    const achat = this.estAchat((this.state.modal || {}).type);
+    if (k === 'produitId' && v) {
+      const p = this.gp(v);
+      if (p) { const pu = achat ? (parseFloat(p.prixAchat) || 0) : (parseFloat(p.prix) || 0); ls[i].designation = p.designation; ls[i].pu = pu; ls[i].pt = pu * (parseFloat(ls[i].qte) || 1); }
+    } else if (k === 'qte' || k === 'pu') ls[i].pt = (parseFloat(ls[i].qte) || 0) * (parseFloat(ls[i].pu) || 0);
+    this.setState({ formLignes: ls });
+  }
+
+  numAuto(type) {
+    const s = this.state, p = s.parametres || {};
+    const d = { devis: ['dev', 'DEV', 'numDevis'], facture: ['fac', 'FAC', 'numFacture'], bl: ['bl', 'BL', 'numBL'], avoir: ['av', 'AV', 'numAvoir'], ff: ['ff', 'FF', 'numFF'], bc: ['bc', 'BC', 'numBC'] }[type];
+    return d ? this.buildNum(p[d[0] + 'Prefixe'] || d[1], s[d[2]] || 1, p[d[0] + 'Pad'] || 4, p[d[0] + 'Anne']) : '';
+  }
+
+  openDoc(type, data) {
+    let lignes = data.lignes && data.lignes.length ? data.lignes.map(l => ({ ...l })) : null;
+    if (!lignes && type === 'ff' && data.id) {
+      // ancienne facture fournisseur (montant global + produit facultatif) : on la présente en une ligne
+      const tot = parseFloat(data.totalHT) || 0, q = parseFloat(data.qteEntree) || 0, pr = this.gp(data.produitId);
+      lignes = [pr && q > 0 ? { produitId: pr.id, designation: pr.designation, qte: q, pu: Math.round(tot / q * 100) / 100, pt: tot } : { produitId: '', designation: data.objet || 'Facture ' + (data.numero || ''), qte: 1, pu: tot, pt: tot }];
+    }
+    this.setState({ modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
+  }
+
+  lignesSaisies() {
+    return (this.state.formLignes || []).filter(l => l.produitId || String(l.designation || '').trim() || parseFloat(l.pt)).map(l => ({ ...l, qte: parseFloat(l.qte) || 0, pu: parseFloat(l.pu) || 0, pt: parseFloat(l.pt) || 0 }));
+  }
+
+  champsAchat(type, ui) {
+    const h = React.createElement; const { form } = this.state; const { FLD, INP, R2 } = ui;
+    if (type === 'bc') return R2(FLD('Livraison souhaitée le', INP('dateLivraison', { t: 'date' })), FLD('Lieu de livraison', INP('lieuLivraison', { ph: 'Ex : usine, dépôt…' })));
+    const bcs = (this.state.bonsCommande || []).filter(b => b.fournisseurId === form.fournisseurId && (!b.ffRef || b.id === form.bcId));
+    const ph = !form.fournisseurId ? '— Choisissez d\'abord le fournisseur —' : bcs.length ? '— Aucun —' : 'Aucun bon de commande à facturer';
+    const sel = h('select', { className: 'inp', value: form.bcId || '', onChange: e => this.choisirBCPourFF(e.target.value) },
+      h('option', { value: '' }, ph), ...bcs.map(b => h('option', { key: b.id, value: b.id }, b.numero + ' – ' + this.fmt(b.totalHT) + ' MRU')));
+    return R2(FLD('N° facture du fournisseur', INP('refFournisseur', { ph: 'Numéro écrit sur sa facture' })), FLD('Bon de commande lié', sel));
+  }
+
+  choisirBCPourFF(id) {
+    const s = this.state, bc = (s.bonsCommande || []).find(b => b.id === id);
+    const vide = (s.formLignes || []).every(l => !l.produitId && !String(l.designation || '').trim() && !parseFloat(l.pt));
+    this.setState({ form: { ...s.form, bcId: id || '', bcRef: bc ? bc.numero : '', objet: s.form.objet || (bc && bc.objet) || '' },
+      ...(bc && vide ? { formLignes: (bc.lignes || []).map(l => ({ ...l })) } : {}) });
+  }
+
+  paiementsFF(f) {
+    const r = (this.state.reglementsFournisseurs || []).filter(x => x.factureId === f.id).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    return r || (f.statut === 'Payé' ? (f.totalHT || 0) : 0);
+  }
+
+  saveFF() {
+    const s = this.state, { form, editId } = s, p = s.parametres || {};
+    if (!form.fournisseurId) return this.flash('error', 'Veuillez sélectionner un fournisseur');
+    const lignes = this.lignesSaisies();
+    if (!lignes.length) return this.flash('error', 'Ajoutez au moins une ligne');
+    const totalHT = Math.round(lignes.reduce((t, l) => t + l.pt, 0) * 100) / 100;
+    const numero = String(form.numero || '').trim() || this.buildNum(p.ffPrefixe || 'FF', s.numFF, p.ffPad || 4, p.ffAnne);
+    const bc = form.bcId ? (s.bonsCommande || []).find(b => b.id === form.bcId) : null;
+    const { produitId, qteEntree, ...base } = form;
+    const rec = { ...base, numero, lignes, totalHT, bcId: bc ? bc.id : '', bcRef: bc ? bc.numero : (form.bcRef || ''), refFournisseur: String(form.refFournisseur || '').trim() };
+    const upd = {};
+    let msg = 'Facture fournisseur enregistrée';
+    if (editId) {
+      const paye = (s.reglementsFournisseurs || []).filter(x => x.factureId === editId).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+      const statut = paye ? (paye >= totalHT ? 'Payé' : 'Partiel') : (form.statut === 'Payé' ? 'Payé' : 'Impayé');
+      upd.facturesFournisseurs = s.facturesFournisseurs.map(f => f.id === editId ? { ...rec, id: editId, statut } : f);
+    } else {
+      upd.facturesFournisseurs = [...s.facturesFournisseurs, { ...rec, id: this.uid(), statut: 'Impayé' }];
+      upd.numFF = (s.numFF || 1) + 1;
+      if (!bc || !bc.recu) {
+        const entrees = lignes.filter(l => l.produitId && l.qte > 0).map(l => ({ id: this.uid(), type: 'Entrée', date: form.date || this.today(), produitId: l.produitId, qte: l.qte, reference: numero, note: 'Entrée auto – Facture fournisseur ' + numero }));
+        if (entrees.length) { upd.stockMouvements = [...(s.stockMouvements || []), ...entrees]; msg += ' + ' + entrees.length + ' entrée(s) en stock'; }
+      } else msg += ' (stock déjà reçu avec le bon de commande ' + bc.numero + ')';
+    }
+    if (bc) upd.bonsCommande = (upd.bonsCommande || s.bonsCommande).map(b => b.id === bc.id ? { ...b, statut: 'Facturé', ffRef: numero, recu: b.recu || form.date || this.today() } : b);
+    this.save(upd); this.closeFrm(); this.flash('success', msg);
+  }
+
+  saveBC() {
+    const s = this.state, { form, editId } = s, p = s.parametres || {};
+    if (!form.fournisseurId) return this.flash('error', 'Veuillez sélectionner un fournisseur');
+    const lignes = this.lignesSaisies();
+    if (!lignes.length) return this.flash('error', 'Ajoutez au moins une ligne');
+    const totalHT = Math.round(lignes.reduce((t, l) => t + l.pt, 0) * 100) / 100;
+    const numero = String(form.numero || '').trim() || this.buildNum(p.bcPrefixe || 'BC', s.numBC || 1, p.bcPad || 4, p.bcAnne);
+    const rec = { ...form, numero, lignes, totalHT };
+    const bcs = s.bonsCommande || [];
+    this.save(editId ? { bonsCommande: bcs.map(b => b.id === editId ? { ...b, ...rec, id: editId } : b) }
+      : { bonsCommande: [...bcs, { ...rec, id: this.uid(), statut: 'En cours' }], numBC: (s.numBC || 1) + 1 });
+    this.closeFrm(); this.flash('success', 'Bon de commande ' + numero + ' enregistré');
+  }
+
+  recevoirBC(bc) {
+    if (bc.recu) return this.flash('error', 'Ce bon de commande est déjà réceptionné');
+    const lignes = (bc.lignes || []).filter(l => l.produitId && parseFloat(l.qte) > 0);
+    if (!confirm('Réceptionner le bon de commande ' + bc.numero + ' ?\n\n' + (lignes.length ? lignes.length + ' entrée(s) de stock vont être créées à la date du jour.' : 'Aucune ligne n\'est liée à un article : le stock ne change pas.'))) return;
+    const s = this.state, date = this.today();
+    const entrees = lignes.map(l => ({ id: this.uid(), type: 'Entrée', date, produitId: l.produitId, qte: parseFloat(l.qte) || 0, reference: bc.numero, note: 'Réception BC ' + bc.numero }));
+    const upd = { bonsCommande: s.bonsCommande.map(b => b.id === bc.id ? { ...b, statut: b.statut === 'Facturé' ? 'Facturé' : 'Reçu', recu: date } : b) };
+    if (entrees.length) upd.stockMouvements = [...(s.stockMouvements || []), ...entrees];
+    this.save(upd);
+    this.flash('success', 'Bon de commande ' + bc.numero + ' réceptionné' + (entrees.length ? ' : ' + entrees.length + ' entrée(s) en stock' : ''));
+  }
+
+  bcToFF(bc) {
+    if (bc.ffRef) return this.flash('error', 'Ce bon de commande est déjà facturé (' + bc.ffRef + ')');
+    this.setState({ module: 'factFourn', search: '' });
+    this.openDoc('ff', { fournisseurId: bc.fournisseurId, objet: bc.objet || '', lignes: bc.lignes || [], bcId: bc.id, bcRef: bc.numero });
+  }
+
+  supprimerFF(f) {
+    const auto = (this.state.stockMouvements || []).filter(m => m.reference === f.numero && String(m.note || '').indexOf('Entrée auto – Facture fournisseur') === 0);
+    if (!confirm('Supprimer la facture fournisseur ' + f.numero + ' ?' + (auto.length ? '\n\nLes ' + auto.length + ' entrée(s) de stock créées avec elle seront aussi supprimées.' : ''))) return;
+    const s = this.state, ids = new Set(auto.map(m => m.id));
+    const upd = { facturesFournisseurs: s.facturesFournisseurs.filter(x => x.id !== f.id) };
+    if (ids.size) upd.stockMouvements = s.stockMouvements.filter(m => !ids.has(m.id));
+    if (f.bcId) upd.bonsCommande = (s.bonsCommande || []).map(b => b.id === f.bcId ? { ...b, ffRef: '', statut: b.recu ? 'Reçu' : 'En cours' } : b);
+    this.save(upd); this.flash('success', 'Facture ' + f.numero + ' supprimée');
+  }
+
+  supprimerBC(bc) {
+    const recep = (this.state.stockMouvements || []).filter(m => m.reference === bc.numero && String(m.note || '').indexOf('Réception BC') === 0);
+    if (!confirm('Supprimer le bon de commande ' + bc.numero + ' ?' + (recep.length ? '\n\nLes ' + recep.length + ' entrée(s) de stock de sa réception seront aussi supprimées.' : ''))) return;
+    const s = this.state, ids = new Set(recep.map(m => m.id));
+    const upd = { bonsCommande: (s.bonsCommande || []).filter(b => b.id !== bc.id) };
+    if (ids.size) upd.stockMouvements = s.stockMouvements.filter(m => !ids.has(m.id));
+    this.save(upd); this.flash('success', 'Bon de commande ' + bc.numero + ' supprimé');
+  }
+
+  filtreAchats(list, moisKey) {
+    const s = this.state, q = String(s.search || '').toLowerCase().trim(), mois = s[moisKey] || '';
+    return list.filter(d => !q || [d.numero, d.refFournisseur, d.bcRef, d.ffRef, (this.gf(d.fournisseurId) || {}).nom, d.objet].some(v => String(v || '').toLowerCase().includes(q)))
+      .filter(d => !mois || String(d.date || '').slice(0, 7) === mois)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.numero || '').localeCompare(String(a.numero || '')));
+  }
+
+  barreAchats(list, moisKey, extra) {
+    const h = React.createElement, s = this.state, mois = s[moisKey] || '';
+    const months = [...new Set(list.map(d => String(d.date || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+    return h('div', { className: 'btn-row', style: { alignItems: 'center' } },
+      h('input', { className: 'inp search', placeholder: 'Rechercher…', 'aria-label': 'Rechercher', value: s.search || '', onChange: e => this.setState({ search: e.target.value }), style: { width: 280, maxWidth: '100%' } }),
+      h('select', { className: 'inp', 'aria-label': 'Mois', value: mois, onChange: e => this.setState({ [moisKey]: e.target.value }), style: { width: 'auto' } },
+        h('option', { value: '' }, 'Tous les mois'), ...months.map(m => h('option', { key: m, value: m }, this.moisLabel(m)))),
+      mois && this.btn('✕ Effacer', () => this.setState({ [moisKey]: '' }), { background: 'var(--surface)' }),
+      extra || null);
+  }
+
+  rFactFourn() {
+    const h = React.createElement, s = this.state, all = s.facturesFournisseurs || [];
+    const fl = this.filtreAchats(all, 'factFournMonth');
+    const tot = fl.reduce((t, f) => t + (f.totalHT || 0), 0);
+    const paye = fl.reduce((t, f) => t + Math.min(this.paiementsFF(f), f.totalHT || 0), 0);
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Factures fournisseurs', all.length + ' facture(s)', [
+        this.btn('🖨 Imprimer la liste', () => this.printTableauFacturesFourn(fl, s.factFournMonth), { background: 'var(--surface)' }),
+        this.btn('📊 Excel', () => this.exportFacturesFournExcel(fl, s.factFournMonth), { background: 'var(--surface)' }),
+        this.btn('+ Nouvelle facture', () => this.openDoc('ff', {}), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        this.barreAchats(all, 'factFournMonth'),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 } },
+          this.sCard('Total facturé', this.fmt(tot) + ' MRU', fl.length + ' facture(s)', 'var(--primary)'),
+          this.sCard('Total payé', this.fmt(paye) + ' MRU', null, 'var(--success)'),
+          this.sCard('Reste à payer', this.fmt(tot - paye) + ' MRU', null, 'var(--danger)')),
+        this.tbl([
+          { l: 'N° Facture', k: 'numero' }, { l: 'Réf. fournisseur', fn: r => r.refFournisseur || '—' }, { l: 'Date', fn: r => this.fmtD(r.date) },
+          { l: 'Fournisseur', fn: r => (this.gf(r.fournisseurId) || {}).nom || '—' }, { l: 'Bon de commande', fn: r => r.bcRef || '—' }, { l: 'Objet', fn: r => r.objet || '' },
+          { l: 'Total HT', r: true, fn: r => this.fmt(r.totalHT) + ' MRU' }, { l: 'Statut', fn: r => this.stBadge(r.statut || 'Impayé') },
+          { l: '', fn: r => h('div', { style: { display: 'flex', gap: 4 } },
+              this.btn('✏️', () => this.openDoc('ff', r)),
+              this.btn('🖨', () => this.doPrint('ff', r)),
+              this.btn('💸', () => this.openFrm('reglFourn', { fournisseurId: r.fournisseurId, factureId: r.id, date: this.today() })),
+              this.btn('🗑', () => this.supprimerFF(r))) }
+        ], fl, s.factFournMonth ? 'Aucune facture fournisseur pour ' + this.moisLabel(s.factFournMonth) + '.' : 'Aucune facture fournisseur. Créez-en une, ou facturez un bon de commande réceptionné.')
+      ));
+  }
+
+  rBonsCommande() {
+    const h = React.createElement, s = this.state, all = s.bonsCommande || [];
+    const fl = this.filtreAchats(all, 'bcMonth');
+    const enCours = all.filter(b => !b.recu), aFacturer = all.filter(b => b.recu && !b.ffRef);
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Bons de commande', 'Commandes de matières premières aux fournisseurs', [
+        this.btn('+ Nouveau bon de commande', () => this.openDoc('bc', {}), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        this.barreAchats(all, 'bcMonth'),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 } },
+          this.sCard('En attente de livraison', String(enCours.length), this.fmt(enCours.reduce((t, b) => t + (b.totalHT || 0), 0)) + ' MRU', 'var(--primary)'),
+          this.sCard('Reçus, à facturer', String(aFacturer.length), this.fmt(aFacturer.reduce((t, b) => t + (b.totalHT || 0), 0)) + ' MRU', 'var(--warning-ink)'),
+          this.sCard('Total commandé', this.fmt(fl.reduce((t, b) => t + (b.totalHT || 0), 0)) + ' MRU', fl.length + ' bon(s)', 'var(--success)')),
+        this.tbl([
+          { l: 'N° BC', k: 'numero' }, { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Fournisseur', fn: r => (this.gf(r.fournisseurId) || {}).nom || '—' },
+          { l: 'Objet', fn: r => r.objet || '' }, { l: 'Livraison', fn: r => r.recu ? 'Reçu le ' + this.fmtD(r.recu) : (r.dateLivraison ? 'Prévue le ' + this.fmtD(r.dateLivraison) : '—') },
+          { l: 'Total HT', r: true, fn: r => this.fmt(r.totalHT) + ' MRU' }, { l: 'Statut', fn: r => this.stBadge(r.statut || 'En cours') },
+          { l: '', fn: r => h('div', { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+              this.btn('✏️', () => this.openDoc('bc', r)),
+              this.btn('🖨', () => this.doPrint('bc', r)),
+              !r.recu && h('button', { type: 'button', className: 'btn btn-secondary tone-success btn-sm', onClick: () => this.recevoirBC(r), title: 'Réceptionner : ajoute les quantités au stock' }, this.icon('inbox', { size: 14 }), h('span', null, 'Réceptionner')),
+              !r.ffRef && h('button', { type: 'button', className: 'btn btn-secondary tone-primary btn-sm', onClick: () => this.bcToFF(r), title: 'Créer la facture fournisseur à partir de ce bon' }, this.icon('file-plus', { size: 14 }), h('span', null, 'Facturer')),
+              this.btn('🗑', () => this.supprimerBC(r))) }
+        ], fl, s.bcMonth ? 'Aucun bon de commande pour ' + this.moisLabel(s.bcMonth) + '.' : 'Aucun bon de commande. Créez le premier avec « Nouveau bon de commande ».')
+      ));
+  }
+
+  rProduits() {
+    const h = React.createElement, ps = this.state.produits || [];
+    const finis = ps.filter(p => !this.estMatiere(p)), mats = ps.filter(p => this.estMatiere(p));
+    const prix = (r, k, lbl) => h('input', { type: 'number', min: 0, step: 0.5, className: 'inp', 'aria-label': lbl + ' de ' + r.designation, value: r[k] ?? '',
+      onChange: e => { const v = parseFloat(e.target.value) || 0; this.save({ produits: this.state.produits.map(p => p.id === r.id ? { ...p, [k]: v } : p) }); },
+      style: { width: 120, textAlign: 'right', padding: '5px 8px' } });
+    const stock = r => h('span', { style: { fontWeight: 700, color: this.stockQte(r.id) > 0 ? 'var(--success)' : 'var(--muted)' } }, this.fmt(this.stockQte(r.id)) + ' ' + (r.unite || ''));
+    const act = r => h('div', { style: { display: 'flex', gap: 4 } },
+      this.btn('✏️', () => this.openFrm('produit', r)),
+      this.btn('🗑', () => { if (confirm('Supprimer « ' + r.designation + ' » ?')) this.save({ produits: this.state.produits.filter(p => p.id !== r.id) }); }));
+    const titre = (t, sub) => h('div', { style: { marginTop: 6 } }, h('h2', { style: { fontSize: 16, fontWeight: 700, margin: 0 } }, t), h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: '2px 0 0' } }, sub));
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Produits et tarifs', finis.length + ' produit(s) fini(s) · ' + mats.length + ' matière(s) première(s)', [
+        this.btn('+ Nouvelle matière première', () => this.openFrm('produit', { categorie: 'Matière première' }), { background: 'var(--surface)' }),
+        this.btn('+ Nouveau produit', () => this.openFrm('produit', { categorie: 'Produit fini' }), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 12 } },
+        titre('Produits finis', 'Vendus aux clients : devis, factures, bons de livraison. Modifiez le prix directement dans le tableau.'),
+        this.tbl([{ l: 'Désignation', k: 'designation' }, { l: 'Unité', fn: r => r.unite || '—' }, { l: 'Prix de vente MRU', r: true, fn: r => prix(r, 'prix', 'Prix de vente') }, { l: 'Stock', r: true, fn: stock }, { l: '', fn: act }], finis, 'Aucun produit fini.'),
+        titre('Matières premières', 'Achetées aux fournisseurs : bons de commande et factures fournisseurs. Elles n\'apparaissent pas dans les documents clients.'),
+        this.tbl([{ l: 'Désignation', k: 'designation' }, { l: 'Unité', fn: r => r.unite || '—' }, { l: 'Prix d\'achat MRU', r: true, fn: r => prix(r, 'prixAchat', 'Prix d\'achat') }, { l: 'Stock', r: true, fn: stock }, { l: '', fn: act }], mats, 'Aucune matière première. Ajoutez-en avec « Nouvelle matière première ».')
+      ));
   }
 
   cSolde(cId) {
@@ -1233,8 +1474,8 @@ class SonebApp extends React.Component {
       const depIds = new Set(deps.map(m => m.id));
       await c.deleteRecords(N1, 'stockMouvements', ex.filter(r => r.collection === 'stockMouvements' && r.data && r.data.reference === 'À NOUVEAU' && !depIds.has(r.id)).map(r => r.id));
       if (!suivant) {
-        const deja = await c.readSettings(['numFacture', 'numDevis', 'numBL', 'numFF', 'numAvoir'].map(k => k + '@' + N1));
-        const manquants = ['numFacture', 'numDevis', 'numBL', 'numFF', 'numAvoir'].filter(k => !deja.some(d => d.key === k + '@' + N1));
+        const deja = await c.readSettings(['numFacture', 'numDevis', 'numBL', 'numFF', 'numBC', 'numAvoir'].map(k => k + '@' + N1));
+        const manquants = ['numFacture', 'numDevis', 'numBL', 'numFF', 'numBC', 'numAvoir'].filter(k => !deja.some(d => d.key === k + '@' + N1));
         if (manquants.length) await c.writeSettings(manquants.map(k => ({ key: k + '@' + N1, value: 1 })));
       }
       await c.rpc('soneb_cloturer_exercice', { p_annee: N });
@@ -1341,6 +1582,8 @@ class SonebApp extends React.Component {
       refresh: ['M23 4v6h-6', 'M1 20v-6h6', 'M3.51 9a9 9 0 0 1 14.85-3.36L23 10', 'M1 14l4.64 4.36A9 9 0 0 0 20.49 15'],
       database: ['e12 5 9 3', 'M21 12c0 1.66-4 3-9 3s-9-1.34-9-3', 'M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5'],
       user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'c12 7 4'],
+      cart: ['c9 20 1.4', 'c18 20 1.4', 'M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21.5 8H6.2'],
+      inbox: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'],
       droplet: ['M12 2.7s-6.3 7-6.3 11.6a6.3 6.3 0 0 0 12.6 0C18.3 9.7 12 2.7 12 2.7z'],
       chevron: ['M9 18l6-6-6-6']
     };
@@ -1393,7 +1636,7 @@ class SonebApp extends React.Component {
   }
 
   stBadge(s) {
-    if (s === 'Payé' || s === 'Livré' || s === 'Accepté' || s === 'Émis' || s === 'Validé' || s === 'Clôturé') return this.badge(s, 'green');
+    if (s === 'Payé' || s === 'Livré' || s === 'Accepté' || s === 'Émis' || s === 'Validé' || s === 'Clôturé' || s === 'Reçu' || s === 'Facturé') return this.badge(s, 'green');
     if (s === 'Impayé' || s === 'Refusé') return this.badge(s, 'red');
     if (s === 'En cours') return this.badge(s, 'blue');
     if (s === 'En attente') return this.badge(s, 'grey');
@@ -1409,7 +1652,7 @@ class SonebApp extends React.Component {
       { div: 'Ventes' }, { k: 'devis', icon: 'file-text', l: 'Devis' }, { k: 'factures', icon: 'receipt', l: 'Factures clients', n: impayes },
       { k: 'bonsLivraison', icon: 'truck', l: 'Bons de livraison' }, { k: 'avoirsCli', icon: 'corner-up-left', l: 'Factures d\'avoir' },
       { k: 'reglCli', icon: 'credit-card', l: 'Règlements clients' }, { k: 'releveCli', icon: 'ledger', l: 'Relevés clients' },
-      { div: 'Achats' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
+      { div: 'Achats' }, { k: 'bonsCommande', icon: 'cart', l: 'Bons de commande' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
       { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' },
       { div: 'Stock' }, { k: 'stock', icon: 'box', l: 'Mouvements de stock' }, { k: 'etatStock', icon: 'bar-chart-2', l: 'État du stock' }, { k: 'inventaire', icon: 'clipboard', l: 'Inventaire' },
       { div: 'Synthèse' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
@@ -1427,7 +1670,7 @@ class SonebApp extends React.Component {
   navLabel(k) {
     const L = { dashboard: ['', 'Tableau de bord'], clients: ['', 'Clients'], fournisseurs: ['', 'Fournisseurs'], produits: ['', 'Produits et tarifs'],
       devis: ['Ventes', 'Devis'], factures: ['Ventes', 'Factures clients'], bonsLivraison: ['Ventes', 'Bons de livraison'], avoirsCli: ['Ventes', 'Factures d\'avoir'],
-      reglCli: ['Ventes', 'Règlements clients'], releveCli: ['Ventes', 'Relevés clients'], factFourn: ['Achats', 'Factures fournisseurs'],
+      reglCli: ['Ventes', 'Règlements clients'], releveCli: ['Ventes', 'Relevés clients'], factFourn: ['Achats', 'Factures fournisseurs'], bonsCommande: ['Achats', 'Bons de commande'],
       reglFourn: ['Achats', 'Règlements fournisseurs'], releveFourn: ['Achats', 'Relevés fournisseurs'], stock: ['Stock', 'Mouvements de stock'],
       etatStock: ['Stock', 'État du stock'], inventaire: ['Stock', 'Inventaire'], situation: ['Synthèse', 'Situation générale'], parametres: ['Réglages', 'Paramètres'] };
     return L[k] || ['', ''];
@@ -1870,11 +2113,11 @@ class SonebApp extends React.Component {
     const NUM=(k,cur,label)=>h('div',{style:{background:'var(--surface)',borderRadius:10,border:'1px solid var(--line)',padding:'16px',marginBottom:12}},
       h('div',{style:{fontSize:13,fontWeight:700,color:'var(--ink)',marginBottom:12,display:'flex',justifyContent:'space-between',alignItems:'center'}},
         label,
-        h('span',{style:{fontSize:13,background:'var(--surface-2)',color:'var(--primary)',padding:'2px 10px',borderRadius:20,fontWeight:600}},'Prochain N° : '+this.buildNum(p[k+'Prefixe'],cur,p[k+'Pad']||4,p[k+'Anne']))
+        h('span',{style:{fontSize:13,background:'var(--surface-2)',color:'var(--primary)',padding:'2px 10px',borderRadius:20,fontWeight:600}},'Prochain N° : '+this.buildNum(p[k+'Prefixe']||k.toUpperCase(),cur,p[k+'Pad']||4,p[k+'Anne']))
       ),
       h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12}},
         FLD('Préfixe',h('input',{type:'text',value:p[k+'Prefixe']??'',onChange:e=>up(k+'Prefixe',e.target.value),style:{width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:6,fontSize:14,fontWeight:700}}),'Ex: FAC, DEV, BL'),
-        FLD('Compteur actuel',h('input',{type:'number',value:cur,onChange:e=>{const nk={fac:'numFacture',dev:'numDevis',bl:'numBL',av:'numAvoir',ff:'numFF'}[k];if(nk)this.save({[nk]:parseInt(e.target.value)||1});},style:{width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:6,fontSize:13}}),'Prochain numéro à générer'),
+        FLD('Compteur actuel',h('input',{type:'number',value:cur,onChange:e=>{const nk={fac:'numFacture',dev:'numDevis',bl:'numBL',av:'numAvoir',ff:'numFF',bc:'numBC'}[k];if(nk)this.save({[nk]:parseInt(e.target.value)||1});},style:{width:'100%',padding:'9px 12px',border:'1px solid var(--line)',borderRadius:6,fontSize:13}}),'Prochain numéro à générer'),
         FLD('Format avec année',h('div',{style:{display:'flex',alignItems:'center',gap:10,paddingTop:4}},
           h('input',{type:'checkbox',id:'chk'+k,checked:!!p[k+'Anne'],onChange:e=>up(k+'Anne',e.target.checked),style:{width:16,height:16,cursor:'pointer'}}),
           h('label',{htmlFor:'chk'+k,style:{fontSize:13,cursor:'pointer',color:'var(--ink-2)'}},p[k+'Anne']?'0001/'+new Date().getFullYear():(p[k+'Prefixe']||'XXX')+'-0001')
@@ -1909,6 +2152,7 @@ class SonebApp extends React.Component {
           NUM('bl',numBL,'Bons de Livraison'),
           NUM('av',numAvoir,'Factures Avoir'),
           NUM('ff',numFF,'Factures Fournisseurs'),
+          NUM('bc',this.state.numBC||1,'Bons de commande'),
         ),
         h('div',{style:{background:'var(--success-soft)',border:'1px solid var(--success-line)',borderRadius:6,padding:'10px 14px',fontSize:13,color:'var(--success-ink)'}},'✓ Tous les changements sont sauvegardés automatiquement.')
       )
@@ -1951,26 +2195,6 @@ class SonebApp extends React.Component {
             this.btn('🗑',()=>this.del('fournisseurs',r.id,'fournisseur'),{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})
           )}
         ],fl,'Aucun fournisseur.')
-      )
-    );
-  }
-
-  rProduits() {
-    const h=React.createElement; const {produits}=this.state;
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Produits & Tarifs','Catalogue Mana Benichab – Modifiez les prix directement',[
-        this.btn('+ Nouveau Produit',()=>this.openFrm('produit',{}),{background:'var(--primary)',color:'white'})
-      ]),
-      h('div',{style:{padding:24}},
-        this.tbl([
-          {l:'Désignation',k:'designation'},{l:'Unité',k:'unite'},
-          {l:'Prix Unitaire MRU',r:true,fn:r=>h('input',{type:'number',min:0,step:0.5,value:r.prix,onChange:e=>{const ps=[...this.state.produits],i=ps.findIndex(p=>p.id===r.id);if(i>=0){ps[i]={...ps[i],prix:parseFloat(e.target.value)||0};this.save({produits:ps});}},style:{width:110,padding:'5px 8px',border:'1px solid var(--line-strong)',borderRadius:4,textAlign:'right',fontSize:13}})},
-          {l:'Stock',r:true,fn:r=>h('span',{style:{fontWeight:700,color:this.stockQte(r.id)>0?'var(--success)':'var(--subtle)'}},this.fmt(this.stockQte(r.id))+' '+(r.unite||''))},
-          {l:'',fn:r=>h('div',{style:{display:'flex',gap:4}},
-            this.btn('✏️',()=>this.openFrm('produit',r),{background:'var(--primary-soft)',color:'var(--primary)',padding:'4px 8px',fontSize:13}),
-            this.btn('🗑',()=>{if(confirm('Supprimer ce produit ?'))this.save({produits:this.state.produits.filter(p=>p.id!==r.id)});},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})
-          )}
-        ],produits)
       )
     );
   }
@@ -2230,52 +2454,6 @@ class SonebApp extends React.Component {
         ],rows),
         client&&rows.length===0&&h('div',{style:{background:'var(--surface)',borderRadius:8,border:'1px solid var(--line)',padding:40,textAlign:'center',color:'var(--subtle)',fontSize:13}},'Aucun mouvement sur cette période.'),
         !client&&h('div',{style:{background:'var(--surface)',borderRadius:8,border:'1px solid var(--line)',padding:60,textAlign:'center',color:'var(--subtle)',fontSize:14}},'Sélectionnez un client pour afficher son relevé de compte.')
-      )
-    );
-  }
-
-  rFactFourn() {
-    const h=React.createElement; const {facturesFournisseurs,search,factFournMonth}=this.state;
-    const months=[...new Set(facturesFournisseurs.map(f=>f.date&&f.date.slice(0,7)).filter(Boolean))].sort();
-    const fl=facturesFournisseurs
-      .filter(f=>!search||[f.numero,this.gf(f.fournisseurId)?.nom,f.objet].some(v=>v?.toLowerCase().includes(search.toLowerCase())))
-      .filter(f=>!factFournMonth||(f.date&&f.date.slice(0,7)===factFournMonth));
-    const totFl=fl.reduce((s,f)=>s+(f.totalHT||0),0);
-    const totPaye=fl.filter(f=>f.statut==='Payé').reduce((s,f)=>s+(f.totalHT||0),0);
-    const totImpaye=totFl-totPaye;
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Factures Fournisseurs',facturesFournisseurs.length+' factures',[
-        this.btnGroup([
-          {label:'🖨 Imprimer',fn:()=>this.printTableauFacturesFourn(fl,factFournMonth),bg:'var(--ink)'},
-          {label:'📊 Excel',fn:()=>this.exportFacturesFournExcel(fl,factFournMonth),bg:'var(--success-ink)'},
-        ]),
-        this.btn('+ Ajouter Facture',()=>this.openFrm('factFourn',{}),{background:'var(--primary)',color:'white'})
-      ]),
-      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:14}},
-        // Filtres
-        h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',background:'var(--surface)',border:'1px solid var(--line)',borderRadius:10,padding:'12px 16px'}},
-          h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line)',fontSize:13,width:260}}),
-          h('select',{value:factFournMonth||'',onChange:e=>this.setState({factFournMonth:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line)',fontSize:13,background:'var(--surface)'}},
-            h('option',{value:''},'Tous les mois'),
-            ...months.map(m=>h('option',{key:m,value:m},this.moisLabel(m)))
-          ),
-          factFournMonth&&this.btn('✕ Effacer',()=>this.setState({factFournMonth:''}),{background:'var(--surface-3)',color:'var(--muted)',padding:'7px 12px',fontSize:13}),
-          factFournMonth&&h('div',{style:{background:'var(--warning-soft)',padding:'8px 16px',borderRadius:6,fontSize:13,fontWeight:700,color:'var(--warning)'}},fl.length+' facture(s) – '+this.fmt(totFl)+' MRU')
-        ),
-        // Totaux globaux
-        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Total Facturé'),h('div',{style:{fontSize:17,fontWeight:800,color:'var(--primary)'}},this.fmt(totFl)+' MRU')),
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Total Payé'),h('div',{style:{fontSize:17,fontWeight:800,color:'var(--success)'}},this.fmt(totPaye)+' MRU')),
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Total Impayé'),h('div',{style:{fontSize:17,fontWeight:800,color:'var(--danger)'}},this.fmt(totImpaye)+' MRU'))
-        ),
-        this.tbl([
-          {l:'N° Facture',k:'numero'},{l:'Date',fn:r=>this.fmtD(r.date)},{l:'Fournisseur',fn:r=>this.gf(r.fournisseurId)?.nom||'—'},
-          {l:'Objet',k:'objet'},{l:'Montant HT',r:true,fn:r=>this.fmt(r.totalHT)+' MRU'},{l:'Statut',fn:r=>this.stBadge(r.statut||'Impayé')},
-          {l:'',fn:r=>h('div',{style:{display:'flex',gap:4}},
-            this.btn('💸',()=>this.openFrm('reglFourn',{fournisseurId:r.fournisseurId,factureId:r.id,date:this.today()}),{background:'var(--warning-soft)',color:'var(--warning)',padding:'4px 8px',fontSize:13}),
-            this.btn('🗑',()=>{if(confirm('Supprimer ?')){this.save({facturesFournisseurs:this.state.facturesFournisseurs.filter(f=>f.id!==r.id)});this.flash('success','Supprimé');}},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})
-          )}
-        ],fl,factFournMonth?'Aucune facture pour '+this.moisLabel(factFournMonth)+'.':'Aucune facture fournisseur.')
       )
     );
   }
@@ -2849,25 +3027,8 @@ class SonebApp extends React.Component {
 
   // MODAL
   openFrm(type, data) { this.setState({modal:{type},form:{date:this.today(),...data},editId:data.id||null,formLignes:[]}); }
-  openDoc(type, data) {
-    const s=this.state; const p=s.parametres||{};
-    const autoNum={
-      devis:   this.buildNum(p.devPrefixe||'DEV', s.numDevis,   p.devPad||4, p.devAnne),
-      facture: this.buildNum(p.facPrefixe||'FAC', s.numFacture, p.facPad||4, p.facAnne),
-      bl:      this.buildNum(p.blPrefixe||'BL',   s.numBL,      p.blPad||4,  p.blAnne),
-      avoir:   this.buildNum(p.avPrefixe||'AV',   s.numAvoir,   p.avPad||4,  p.avAnne),
-    };
-    const numero=data.numero||autoNum[type]||'';
-    this.setState({modal:{type},form:{date:this.today(),numero,...data},editId:data.id||null,formLignes:data.lignes||[{produitId:'',designation:'',qte:1,pu:0,pt:0}]});
-  }
   closeFrm() { this.setState({modal:null,form:{},formLignes:[],editId:null}); }
   uf(k,v) { this.setState({form:{...this.state.form,[k]:v}}); }
-  uligne(i,k,v) {
-    const ls=[...this.state.formLignes]; ls[i]={...ls[i],[k]:v};
-    if(k==='produitId'&&v){const p=this.gp(v);if(p){ls[i].designation=p.designation;ls[i].pu=p.prix;ls[i].pt=p.prix*(parseFloat(ls[i].qte)||1);}}
-    else if(k==='qte'||k==='pu'){ls[i].pt=(parseFloat(ls[i].qte)||0)*(parseFloat(ls[i].pu)||0);}
-    this.setState({formLignes:ls});
-  }
   addLigne(){ this.setState({formLignes:[...this.state.formLignes,{produitId:'',designation:'',qte:1,pu:0,pt:0}]}); }
   rmLigne(i){ const ls=this.state.formLignes.filter((_,j)=>j!==i); this.setState({formLignes:ls.length?ls:[{produitId:'',designation:'',qte:1,pu:0,pt:0}]}); }
   getTotal(){ return this.state.formLignes.reduce((s,l)=>s+(parseFloat(l.pt)||0),0); }
@@ -2981,7 +3142,7 @@ class SonebApp extends React.Component {
       );
     }
 
-    if(modal.type==='devis'||modal.type==='facture'||modal.type==='bl'||modal.type==='avoir'){
+    if(modal.type==='devis'||modal.type==='facture'||modal.type==='bl'||modal.type==='avoir'||modal.type==='ff'||modal.type==='bc'){
       const labels={devis:'Devis',facture:'Facture Client',bl:'Bon de Livraison',avoir:'Facture Avoir'};
       const tot=this.getTotal();
       const lignesTable=h('div',{style:{marginTop:8}},
@@ -2999,9 +3160,9 @@ class SonebApp extends React.Component {
             h('tbody',null,...formLignes.map((l,i)=>h('tr',{key:i},
               h('td',{style:{padding:'3px',border:'1px solid var(--line)'}},
                 h('div',null,
-                  h('select',{value:l.produitId,onChange:e=>this.uligne(i,'produitId',e.target.value),style:{width:'100%',padding:'5px 6px',border:'none',fontSize:13,background:'transparent'}},h('option',{value:''},'—'),...produits.map(p=>h('option',{key:p.id,value:p.id},p.designation.replace(' – Mana Benichab','')))),
-                  l.produitId&&h('div',{style:{fontSize:13,padding:'1px 6px 3px',color:this.stockQte(l.produitId)<(parseFloat(l.qte)||0)?'var(--danger)':'var(--success)',fontWeight:600}},
-                    'Stock: '+this.stockQte(l.produitId)+(this.gp(l.produitId)?' '+this.gp(l.produitId).unite:'')+(this.stockQte(l.produitId)<(parseFloat(l.qte)||0)?' ⚠ insuffisant':'')
+                  h('select',{value:l.produitId,onChange:e=>this.uligne(i,'produitId',e.target.value),style:{width:'100%',padding:'5px 6px',border:'none',fontSize:13,background:'transparent'}},h('option',{value:''},'—'),...this.produitsPour(modal.type).map(p=>h('option',{key:p.id,value:p.id},p.designation.replace(' – Mana Benichab','')))),
+                  l.produitId&&h('div',{style:{fontSize:13,padding:'1px 6px 3px',color:this.estAchat(modal.type)?'var(--muted)':(this.stockQte(l.produitId)<(parseFloat(l.qte)||0)?'var(--danger)':'var(--success)'),fontWeight:600}},
+                    'Stock: '+this.stockQte(l.produitId)+(this.gp(l.produitId)?' '+this.gp(l.produitId).unite:'')+(!this.estAchat(modal.type)&&this.stockQte(l.produitId)<(parseFloat(l.qte)||0)?' ⚠ insuffisant':'')
                   )
                 )
               ),
@@ -3019,16 +3180,16 @@ class SonebApp extends React.Component {
         ),
         tot>0&&h('div',{style:{marginTop:10,padding:'9px 14px',background:'var(--success-soft)',borderRadius:6,border:'1px solid var(--success-line)',fontSize:13,color:'var(--success-ink)',lineHeight:1.6}},h('strong',null,'Arrêtée à la somme de : '),this.lettres(tot))
       );
-      const saveFns={devis:()=>this.saveDevis(),facture:()=>this.saveFacture(),bl:()=>this.saveBL(),avoir:()=>this.saveAvoir()};
+      const saveFns={devis:()=>this.saveDevis(),facture:()=>this.saveFacture(),bl:()=>this.saveBL(),avoir:()=>this.saveAvoir(),ff:()=>this.saveFF(),bc:()=>this.saveBC()};
       const clientFactures = modal.type==='avoir' && form.clientId ? ventes.filter(v=>v.clientId===form.clientId) : [];
-      return wrap(form.id?'Modifier '+{devis:'le devis',facture:'la facture',bl:'le bon de livraison',avoir:'l\'avoir'}[modal.type]+(form.numero?' '+form.numero:''):{devis:'Nouveau devis',facture:'Nouvelle facture client',bl:'Nouveau bon de livraison',avoir:'Nouvelle facture d\'avoir'}[modal.type],
+      return wrap(form.id?'Modifier '+{devis:'le devis',facture:'la facture',bl:'le bon de livraison',avoir:'l\'avoir',ff:'la facture fournisseur',bc:'le bon de commande'}[modal.type]+(form.numero?' '+form.numero:''):{devis:'Nouveau devis',facture:'Nouvelle facture client',bl:'Nouveau bon de livraison',avoir:'Nouvelle facture d\'avoir',ff:'Nouvelle facture fournisseur',bc:'Nouveau bon de commande'}[modal.type],
         h('div',null,
           R2(FLD('Date *',INP('date',{t:'date'})),FLD('N° Document (auto/manuel)',INP('numero',{ph:'Généré automatiquement'}))),
-          FLD('Client *',SEL('clientId',clients.map(c=>({v:c.id,l:c.nom})),'— Sélectionner un client —')),
+          (this.estAchat(modal.type)?FLD('Fournisseur *',SEL('fournisseurId',fournisseurs.map(f=>({v:f.id,l:f.nom})),'— Sélectionner un fournisseur —')):FLD('Client *',SEL('clientId',clients.map(c=>({v:c.id,l:c.nom})),'— Sélectionner un client —'))),this.estAchat(modal.type)&&this.champsAchat(modal.type,{FLD,INP,SEL,R2}),
           (modal.type==='facture'||modal.type==='devis'||modal.type==='bl')&&FLD('N° Bon de Commande (PO)',INP('poNum',{ph:'Ex: 165/004216'})),
           modal.type==='bl'&&FLD('Référence Facture',INP('facRef',{ph:'FAC-0062'})),
           modal.type==='avoir'&&clientFactures.length>0&&FLD('Facture liée (optionnel)',SEL('factureId',clientFactures.map(v=>({v:v.id,l:v.numero+' – '+this.fmt(v.totalHT)+' MRU'})),'— Avoir général (aucune facture précise) —')),
-          FLD(modal.type==='avoir'?'Motif de l\'avoir':'Objet',INP('objet',{ph:modal.type==='avoir'?'Retour marchandise, remise, erreur de facturation...':'Eau Minérales MANA BENICHAB – ...'})),
+          FLD(modal.type==='avoir'?'Motif de l\'avoir':'Objet',INP('objet',{ph:modal.type==='avoir'?'Retour marchandise, remise, erreur de facturation...':(this.estAchat(modal.type)?'Achat de matières premières – …':'Eau Minérales MANA BENICHAB – ...')})),
           lignesTable
         ),
         saveFns[modal.type],true
@@ -3086,17 +3247,17 @@ class SonebApp extends React.Component {
     }
 
     if(modal.type==='produit'){
-      return wrap(form.id?'Modifier Produit':'Nouveau Produit',
+      return wrap(form.id?'Modifier '+(form.categorie==='Matière première'?'la matière première':'le produit'):(form.categorie==='Matière première'?'Nouvelle matière première':'Nouveau produit'),
         h('div',null,
-          FLD('Désignation *',INP('designation',{ph:'Eau minérale X L – Mana Benichab'})),
-          R2(FLD('Unité',SEL('unite',[{v:'Bouteille',l:'Bouteille'},{v:'Bidon',l:'Bidon'},{v:'Bonbonne',l:'Bonbonne'},{v:'Carton',l:'Carton'},{v:'Pack',l:'Pack'}],'— Sélectionner —')),
-            FLD('Prix Unitaire MRU *',INP('prix',{t:'number',ph:'0'}))),
+          FLD('Catégorie',SEL('categorie',[{v:'Matière première',l:'Matière première (achetée aux fournisseurs)'}],'Produit fini (vendu aux clients)')),FLD('Désignation *',INP('designation',{ph:form.categorie==='Matière première'?'Ex : préformes, bouchons, étiquettes…':'Eau minérale X L – Mana Benichab'})),
+          R2(FLD('Unité',SEL('unite',[{v:'Bouteille',l:'Bouteille'},{v:'Bidon',l:'Bidon'},{v:'Bonbonne',l:'Bonbonne'},{v:'Carton',l:'Carton'},{v:'Pack',l:'Pack'},{v:'Unité',l:'Unité'},{v:'Kg',l:'Kg'},{v:'Tonne',l:'Tonne'},{v:'Litre',l:'Litre'},{v:'Rouleau',l:'Rouleau'},{v:'Sac',l:'Sac'},{v:'Millier',l:'Millier'},{v:'Palette',l:'Palette'}],'— Sélectionner —')),
+            form.categorie==='Matière première'?FLD('Prix d\'achat MRU',INP('prixAchat',{t:'number',ph:'0'})):FLD('Prix de vente MRU *',INP('prix',{t:'number',ph:'0'}))),
           FLD('Notes',TA('notes'))
         ),
         ()=>{
           const {form,editId,produits}=this.state;
           if(!form.designation) return this.flash('error','La désignation est requise');
-          const rec={...form,prix:parseFloat(form.prix)||0};
+          const rec={...form,categorie:form.categorie==='Matière première'?'Matière première':'Produit fini',prix:parseFloat(form.prix)||0,prixAchat:parseFloat(form.prixAchat)||0};
           this.save({produits:editId?produits.map(p=>p.id===editId?{...rec,id:editId}:p):[...produits,{...rec,id:this.uid()}]});
           this.closeFrm(); this.flash('success','Produit enregistré');
         }
@@ -3149,8 +3310,8 @@ class SonebApp extends React.Component {
   }
 
   buildDocHtml(type, doc) {
-    const client=this.gc(doc.clientId)||{};
-    const labels={facture:'FACTURE',devis:'DEVIS',bl:'BON LIVRAISON',avoir:'FACTURE AVOIR'};
+    const achat=type==='ff'||type==='bc';const client=achat?(this.gf(doc.fournisseurId)||{}):(this.gc(doc.clientId)||{});
+    const labels={facture:'FACTURE',devis:'DEVIS',bl:'BON LIVRAISON',avoir:'FACTURE AVOIR',ff:'FACTURE FOURNISSEUR',bc:'BON DE COMMANDE'};
     const typeFr=labels[type]||type.toUpperCase();
     const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:150px;}.dtbox{border:2px solid #0f172a;border-radius:6px;padding:7px 20px;display:inline-block;}.dtxt{font-size:28px;font-weight:900;letter-spacing:1px;}table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:700;color:#0f172a;letter-spacing:0.02em;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:8px 10px;border:1px solid #e2e8f0;vertical-align:middle;}.tf td{font-weight:bold;font-size:13px;background:#f8fafc;color:#0f172a;}.sig{margin-top:34px;display:flex;justify-content:space-between;align-items:flex-start;page-break-inside:avoid;break-inside:avoid;}.sb{border-top:1px solid #94a3b8;width:200px;text-align:center;padding-top:6px;font-size:13px;color:#475569;}@media print{body{margin-bottom:150px;}}';
     const lignes=(doc.lignes||[]).map(l=>'<tr><td>'+this.fmtD(doc.date)+'</td><td class="r">'+(l.qte||0).toLocaleString('fr-FR')+'</td><td>'+(l.designation||'')+'</td><td class="r">'+this.fmt(l.pu)+'</td><td class="r">'+this.fmt(l.pt)+'</td></tr>').join('');
@@ -3159,12 +3320,12 @@ class SonebApp extends React.Component {
       +this.sonebHdr()
       +'<div style="padding:14px 22px;">'
       +'<div style="text-align:right;margin-bottom:12px;"><div style="font-size:13px;color:#555;margin-bottom:5px;">Nouakchott, le '+this.fmtD(doc.date)+'</div>'
-      +this.titreDoc(typeFr,doc)+'</div>'
-      +'<div style="display:flex;align-items:flex-start;margin:12px 0;border-bottom:2px solid #222;padding-bottom:8px;"><div style="font-size:14px;font-weight:bold;margin-right:16px;min-width:50px;padding-top:2px;">Client</div><div style="border-left:3px solid #0284c7;padding-left:10px;line-height:1.9;"><strong>'+(client.nom||'—')+'</strong><br>'+(client.adresse||'')+(client.ville?' '+client.ville:'')+(client.nif?'<br>NIF : '+client.nif:'')+'</div></div>'
-      +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')
+      +this.titreDoc(typeFr,achat?{...doc,poNum:''}:doc,type==='ff'&&doc.bcRef?(/^BC/i.test(doc.bcRef)?doc.bcRef:'BC '+doc.bcRef):'')+'</div>'
+      +'<div style="display:flex;align-items:flex-start;margin:12px 0;border-bottom:2px solid #222;padding-bottom:8px;"><div style="font-size:14px;font-weight:bold;margin-right:16px;min-width:50px;padding-top:2px;">'+(achat?'Fournisseur':'Client')+'</div><div style="border-left:3px solid #0284c7;padding-left:10px;line-height:1.9;"><strong>'+(client.nom||'—')+'</strong><br>'+(client.adresse||'')+(client.ville?' '+client.ville:'')+(client.nif?'<br>NIF : '+client.nif:'')+'</div></div>'
+      +(doc.objet?'<div style="margin:10px 0;font-size:13px;">Objet : <strong>'+doc.objet+'</strong></div>':'')+(type==='ff'&&doc.refFournisseur?'<div style="margin:6px 0 10px;font-size:13px;">Facture du fournisseur N° <strong>'+doc.refFournisseur+'</strong></div>':'')+(type==='bc'&&(doc.dateLivraison||doc.lieuLivraison)?'<div style="margin:6px 0 10px;font-size:13px;">Livraison'+(doc.dateLivraison?' souhaitée le <strong>'+this.fmtD(doc.dateLivraison)+'</strong>':'')+(doc.lieuLivraison?' – Lieu : <strong>'+doc.lieuLivraison+'</strong>':'')+'</div>':'')
       +'<table><thead><tr><th style="width:100px;">DATE</th><th class="r" style="width:90px;">Qté</th><th>Désignation</th><th class="r" style="width:95px;">P.U MRU</th><th class="r" style="width:105px;">P.T/MRU</th></tr></thead><tbody>'+lignes+blanks+'</tbody><tfoot><tr class="tf"><td colspan="4" class="r" style="padding-right:14px;">TOTAL HT</td><td class="r" style="font-size:14px;">'+this.fmt(doc.totalHT)+'</td></tr></tfoot></table>'
-      +'<div style="margin:10px 0;font-size:13px;line-height:1.7;">Arrêtée la '+(type==="facture"?'facture':type==="devis"?'note':type==="avoir"?'avoir':'livraison')+' à la Somme de : <strong>'+this.lettres(doc.totalHT||0)+'</strong></div>'
-      +'<div class="sig" style="justify-content:flex-end;">'+this.cachetBloc()+'</div>'
+      +'<div style="margin:10px 0;font-size:13px;line-height:1.7;">Arrêtée la '+(type==="facture"?'facture':type==="devis"?'note':type==="avoir"?'avoir':type==="ff"?'facture':type==="bc"?'commande':'livraison')+' à la Somme de : <strong>'+this.lettres(doc.totalHT||0)+'</strong></div>'
+      +(type==='ff'?'':'<div class="sig" style="justify-content:flex-end;">'+this.cachetBloc()+'</div>')
       +'</div>'+this.sonebFtr()+'</body></html>';
   }
 
@@ -3249,7 +3410,7 @@ class SonebApp extends React.Component {
   printReleve(type, entity, rows, finalBal, opts={}) { this.openPrintWindow(this.buildReleveHtml(type, entity, rows, finalBal, opts)); }
 
   exportData() {
-    const keys=['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','numFacture','numDevis','numBL','numFF','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
+    const keys=['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','bonsCommande','numFacture','numDevis','numBL','numFF','numBC','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
     const data={version:'1.0',date:new Date().toISOString(),soneb:true};
     keys.forEach(k=>{ data[k]=this.state[k]; });
     const json=JSON.stringify(data,null,2);
@@ -3271,7 +3432,7 @@ class SonebApp extends React.Component {
         try {
           const data=JSON.parse(ev.target.result);
           if(!data.soneb) return this.flash('error','Fichier invalide – ce n\'est pas une sauvegarde SONEB');
-          const keys=['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','numFacture','numDevis','numBL','numFF','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
+          const keys=['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients','reglementsClients','facturesFournisseurs','reglementsFournisseurs','bonsCommande','numFacture','numDevis','numBL','numFF','numBC','numAvoir','stockMouvements','stockSeuils','inventaires','inventaireActif','parametres'];
           const ns={};
           keys.forEach(k=>{ if(data[k]!==undefined) ns[k]=data[k]; });
           this.save(ns);
@@ -3289,7 +3450,7 @@ class SonebApp extends React.Component {
       dashboard:()=>this.rDashboard(), clients:()=>this.rClients(), fournisseurs:()=>this.rFournisseurs(),
       produits:()=>this.rProduits(), devis:()=>this.rDevis(), factures:()=>this.rFactures(),
       bonsLivraison:()=>this.rBL(), avoirsCli:()=>this.rAvoirsCli(), reglCli:()=>this.rReglCli(), releveCli:()=>this.rReleveCli(),
-      factFourn:()=>this.rFactFourn(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
+      factFourn:()=>this.rFactFourn(), bonsCommande:()=>this.rBonsCommande(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
       stock:()=>this.rStock(), etatStock:()=>this.rEtatStock(), inventaire:()=>this.rInventaire(), parametres:()=>this.rParametres(),
       situation:()=>this.rSituation(),
     };
