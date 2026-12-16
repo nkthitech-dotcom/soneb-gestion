@@ -1956,8 +1956,8 @@ class SonebApp extends React.Component {
     const moisOpts = []; for (let m = 1; m <= 12; m++) { const k = D.Y + '-' + String(m).padStart(2, '0'); moisOpts.push({ v: k, l: this.moisLabel(k) }); }
 
     // Graphique barres + courbe
-    const large = (s.vw || window.innerWidth) <= 1560 && (s.vw || window.innerWidth) > 760;
-    const W = large ? 1000 : 560, H = large ? 260 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
+    const large = (s.vw || window.innerWidth) > 760;
+    const vw = s.vw || window.innerWidth, W = large ? Math.max(700, Math.min(1500, vw - (vw > 980 ? 340 : 80))) : 560, H = large ? 270 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
     const max = Math.max(1, ...D.mois.map(m => Math.max(m.ca, m.enc)));
     const stp = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / stp) * stp;
     const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
@@ -2018,21 +2018,11 @@ class SonebApp extends React.Component {
           kpi('k-amber', 'hourglass', 'Reste à encaisser', nb(D.reste), ' MRU', [h('span', { key: 'n', className: 'kpi-chip is-warn' }, D.impayees + ' facture(s)'), h('span', { key: 'c' }, D.toutExo ? 'soldes clients' : 'non soldée(s)')]),
           kpi('k-violet', 'users', 'Clients actifs', String(D.actifs), null, [h('span', { key: 'n', className: 'kpi-chip is-up' }, '+' + D.nouveaux), h('span', { key: 'c' }, 'nouveau(x) en ' + moisCourt(D.to))])),
         h('div', { className: 'db-row' },
-          h('section', { className: 'panel db-w2' },
+          h('section', { className: 'panel db-full' },
             h('div', { className: 'panel-h' }, h('h2', null, 'Évolution du chiffre d\'affaires et des encaissements'),
               h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: '#1A4FE0', borderRadius: 9 } }), 'Chiffre d\'affaires'), h('span', null, h('i', { style: { background: '#2BB8EE', borderRadius: 9 } }), 'Encaissé'))),
-            chart),
-          h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bar-chart-2', { size: 18, color: 'var(--primary)' }), ' Niveau des stocks'), h('button', { className: 'lnk', onClick: () => go('etatStock') }, 'Détail')),
-            h('div', { className: 'db-split' },
-              this.donut([{ v: D.dispo, c: '#1A6FE0' }, { v: D.stock.length - D.dispo, c: '#D6E4FA' }], tauxDispo + ' %', 'disponibilité', 140),
-              h('ul', { className: 'db-list' }, ...D.stock.map(x => h('li', { key: x.p.id, className: x.q <= 0 || (x.seuil && x.q <= x.seuil) ? 'is-low' : '' },
-                bottle(/gal|10 ?l|5 ?l/i.test(x.p.designation)), h('span', null, this.courtProduit(x.p)), h('b', null, this.fmt(x.q) + ' u')))))),
-          h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, this.icon('award', { size: 18, color: '#C99A00' }), ' Top 5 clients', h('small', null, ' (chiffre d\'affaires)'))),
-            D.top.length ? h('ol', { className: 'db-top' }, ...D.top.map((t, i) => h('li', { key: i },
-              h('span', { className: 'rk rk' + (i + 1) }, i + 1), h('button', { className: 'db-top-n', onClick: () => go('releveCli', { selClientId: t.c.id }) }, t.c.nom), h('b', null, nb(t.v) + ' MRU'))))
-              : h('div', { className: 'empty' }, 'Aucune vente sur la période.'))),
+            chart)),
+
         h('div', { className: 'db-row' },
           h('section', { className: 'panel db-full' },
             h('div', { className: 'panel-h' }, h('h2', null, this.icon('truck', { size: 18, color: 'var(--primary)' }), ' Dernières livraisons'), h('button', { className: 'lnk', onClick: () => go('bonsLivraison') }, 'Voir tout →')),
