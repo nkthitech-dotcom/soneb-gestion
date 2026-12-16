@@ -390,6 +390,14 @@ textarea.inp{min-height:64px;resize:vertical}
   -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}
 @media (max-width:760px){.db-hero-img{opacity:.28;max-width:100%}}
 .db-hero{min-height:172px}
+.db-full{grid-column:1/-1}
+.db-hero{min-height:0;padding:12px 18px;gap:14px}
+.db-hero-ic{width:44px;height:44px;border-radius:11px}
+.db-hero-ic svg{width:24px;height:24px}
+.db-hero-t h1{font-size:21px}
+.db-hero-t h1 span{font-size:17px}
+.db-hero-t p{margin-top:3px;font-size:13px}
+.db-hero-img{max-width:34%}
 
 </style>
 </head>
@@ -2026,26 +2034,14 @@ class SonebApp extends React.Component {
               h('span', { className: 'rk rk' + (i + 1) }, i + 1), h('button', { className: 'db-top-n', onClick: () => go('releveCli', { selClientId: t.c.id }) }, t.c.nom), h('b', null, nb(t.v) + ' MRU'))))
               : h('div', { className: 'empty' }, 'Aucune vente sur la période.'))),
         h('div', { className: 'db-row' },
-          h('section', { className: 'panel db-w2' },
+          h('section', { className: 'panel db-full' },
             h('div', { className: 'panel-h' }, h('h2', null, this.icon('truck', { size: 18, color: 'var(--primary)' }), ' Dernières livraisons'), h('button', { className: 'lnk', onClick: () => go('bonsLivraison') }, 'Voir tout →')),
             D.bls.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl db-tbl' },
               h('thead', null, h('tr', null, ...['N° BL', 'Date', 'Client', 'Produit', 'Quantité', 'Statut'].map(x => h('th', { key: x, className: x === 'Quantité' ? 'r' : '' }, x)))),
               h('tbody', null, ...D.bls.map(b => { const l0 = (b.lignes || []).find(l => l.produitId) || (b.lignes || [])[0] || {}; const q = (b.lignes || []).reduce((t, l) => t + (parseFloat(l.qte) || 0), 0);
                 return h('tr', { key: b.id }, h('td', null, b.numero), h('td', null, this.fmtD(b.date)), h('td', null, (this.gc(b.clientId) || {}).nom || '—'),
                   h('td', null, l0.produitId ? this.courtProduit(this.gp(l0.produitId)) : (l0.designation || '—')), h('td', { className: 'r' }, this.fmt(q) + ' u'), h('td', null, statutBL(b))); }))))
-              : h('div', { className: 'empty' }, 'Aucun bon de livraison.')),
-          h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bar-chart-2', { size: 18, color: 'var(--primary)' }), ' Répartition des ventes (unités)')),
-            D.unites.length ? h('div', { className: 'db-split' },
-              this.donut(D.unites.map((u, i) => ({ v: u.q, c: COLORS[i % COLORS.length] })), totU >= 1e6 ? (totU / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M' : this.fmt(totU), 'unités', 140),
-              h('ul', { className: 'db-list' }, ...D.unites.map((u, i) => h('li', { key: u.p.id }, h('i', { className: 'dot', style: { background: COLORS[i % COLORS.length] } }), h('span', null, this.courtProduit(u.p)),
-                h('b', null, this.fmt(u.q) + ' (' + (u.q / totU * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %)')))))
-              : h('div', { className: 'empty' }, 'Aucune ligne de facture liée à un produit sur la période.')),
-          h('section', { className: 'panel db-alerts' },
-            h('div', { className: 'panel-h' }, h('h2', null, this.icon('bell', { size: 18, color: 'var(--danger)' }), ' Alertes et actions', alertes.length ? h('span', { className: 'db-n' }, alertes.length) : null)),
-            alertes.length ? h('div', { className: 'db-al' }, ...alertes.map((a, i) => h('button', { key: i, className: 'db-al-i is-' + a.t, onClick: a.go },
-              h('span', { className: 'db-al-ic' }, this.icon(a.ic, { size: 16, strokeWidth: 2.2 })), h('span', null, a.l), this.icon('chevron', { size: 16 }))))
-              : h('div', { className: 'empty' }, 'Rien à signaler.')))
+              : h('div', { className: 'empty' }, 'Aucun bon de livraison.')))
       ));
   }
 
