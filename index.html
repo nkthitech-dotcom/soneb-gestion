@@ -3094,7 +3094,7 @@ class SonebApp extends React.Component {
   printTableauFacturesFourn(fl, mois) {
     const total=fl.reduce((s,f)=>s+(f.totalHT||0),0);
     const payes=fl.filter(f=>f.statut==='Payé').reduce((s,f)=>s+(f.totalHT||0),0);
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:150px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:150px;}}';
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}';
     const lignes=fl.map(f=>'<tr><td>'+f.numero+'</td><td>'+this.fmtD(f.date)+'</td><td>'+(this.gf(f.fournisseurId)?.nom||'—')+'</td><td>'+(f.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(f.totalHT)+' MRU</td><td style="text-align:center;" class="'+(f.statut==='Payé'?'paye':'impaye')+'">'+(f.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Fournisseurs'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -3103,17 +3103,17 @@ class SonebApp extends React.Component {
       +'<div><div style="font-size:20px;font-weight:900;border:2px solid #1e3a5f;border-radius:6px;padding:5px 18px;display:inline-block;">TABLEAU FACTURES FOURNISSEURS</div>'
       +(mois?'<div style="font-size:14px;font-weight:700;color:#0284c7;margin-top:5px;">Période : '+this.moisLabel(mois)+'</div>':'')
       +'</div><div style="text-align:right;font-size:13px;color:#64748b;">Édité le '+new Date().toLocaleDateString('fr-FR')+'<br>'+fl.length+' facture(s)</div></div>'
-      +'<div style="display:flex;gap:14px;margin-bottom:14px;">'
-      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #0284c7;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Total Facturé</div><div style="font-size:18px;font-weight:800;color:#0284c7;">'+this.fmt(total)+' MRU</div></div>'
-      +'<div style="font-size:22px;font-weight:900;color:#64748b;align-self:center;">−</div>'
-      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #059669;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Total Payé</div><div style="font-size:18px;font-weight:800;color:#059669;">'+this.fmt(payes)+' MRU</div></div>'
-      +'<div style="font-size:22px;font-weight:900;color:#64748b;align-self:center;">=</div>'
-      +'<div style="flex:1;border:2px solid #fca5a5;border-top:3px solid #dc2626;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;margin-bottom:4px;">Total Impayé</div><div style="font-size:18px;font-weight:800;color:#dc2626;">'+this.fmt(total-payes)+' MRU</div></div>'
+      +'<div style="display:flex;gap:10px;margin-bottom:8px;">'
+      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #0284c7;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:1px;">Total Facturé</div><div style="font-size:15px;font-weight:800;color:#0284c7;">'+this.fmt(total)+' MRU</div></div>'
+      +'<div style="font-size:16px;font-weight:900;color:#64748b;align-self:center;">−</div>'
+      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #059669;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:1px;">Total Payé</div><div style="font-size:15px;font-weight:800;color:#059669;">'+this.fmt(payes)+' MRU</div></div>'
+      +'<div style="font-size:16px;font-weight:900;color:#64748b;align-self:center;">=</div>'
+      +'<div style="flex:1;border:2px solid #fca5a5;border-top:3px solid #dc2626;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;margin-bottom:1px;">Total Impayé</div><div style="font-size:15px;font-weight:800;color:#dc2626;">'+this.fmt(total-payes)+' MRU</div></div>'
       +'</div>'
       +'<table><thead><tr><th>N° Facture</th><th style="width:90px;">Date</th><th>Fournisseur</th><th>Objet</th><th class="r" style="width:130px;">Montant HT MRU</th><th style="text-align:center;width:80px;">Statut</th></tr></thead>'
       +'<tbody>'+lignes+'</tbody>'
       +'<tfoot><tr class="totrow"><td colspan="4">TOTAL</td><td class="r">'+this.fmt(total)+' MRU</td><td></td></tr></tfoot></table>'
-      +'</div>'+this.sonebFtr()+'</body></html>';
+      +'</div></body></html>';
     this.openPrintWindow(html);
   }
 
@@ -3128,7 +3128,7 @@ class SonebApp extends React.Component {
     const totalHT=fl.reduce((s,v)=>s+(v.totalHT||0),0);
     const payes=fl.filter(v=>v.statut==='Payé').reduce((s,v)=>s+(v.totalHT||0),0);
     const impayes=totalHT-payes;
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:150px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:150px;}}';
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}';
     const lignes=fl.map(v=>'<tr><td>'+v.numero+'</td><td>'+(v.poNum||'—')+'</td><td>'+this.fmtD(v.date)+'</td><td>'+(this.gc(v.clientId)?.nom||'—')+'</td><td>'+(v.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(v.totalHT)+' MRU</td><td style="text-align:center;" class="'+(v.statut==='Payé'?'paye':'impaye')+'">'+(v.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Clients'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -3137,17 +3137,17 @@ class SonebApp extends React.Component {
       +'<div><div style="font-size:20px;font-weight:900;border:2px solid #1e3a5f;border-radius:6px;padding:5px 18px;display:inline-block;">TABLEAU DES FACTURES CLIENTS</div>'
       +(mois?'<div style="font-size:14px;font-weight:700;color:#0284c7;margin-top:5px;">Période : '+this.moisLabel(mois)+'</div>':'')
       +'</div><div style="text-align:right;font-size:13px;color:#64748b;">Édité le '+new Date().toLocaleDateString('fr-FR')+'<br>'+fl.length+' facture(s)</div></div>'
-      +'<div style="display:flex;gap:14px;margin-bottom:14px;">'
-      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #0284c7;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Total Facturé</div><div style="font-size:18px;font-weight:800;color:#0284c7;">'+this.fmt(totalHT)+' MRU</div></div>'
-      +'<div style="font-size:22px;font-weight:900;color:#64748b;align-self:center;">−</div>'
-      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #059669;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px;">Total Payé</div><div style="font-size:18px;font-weight:800;color:#059669;">'+this.fmt(payes)+' MRU</div></div>'
-      +'<div style="font-size:22px;font-weight:900;color:#64748b;align-self:center;">=</div>'
-      +'<div style="flex:1;border:2px solid #fca5a5;border-top:3px solid #dc2626;border-radius:8px;padding:10px 16px;"><div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;margin-bottom:4px;">Total Impayé</div><div style="font-size:18px;font-weight:800;color:#dc2626;">'+this.fmt(impayes)+' MRU</div></div>'
+      +'<div style="display:flex;gap:10px;margin-bottom:8px;">'
+      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #0284c7;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:1px;">Total Facturé</div><div style="font-size:15px;font-weight:800;color:#0284c7;">'+this.fmt(totalHT)+' MRU</div></div>'
+      +'<div style="font-size:16px;font-weight:900;color:#64748b;align-self:center;">−</div>'
+      +'<div style="flex:1;border:1px solid #e2e8f0;border-top:3px solid #059669;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:1px;">Total Payé</div><div style="font-size:15px;font-weight:800;color:#059669;">'+this.fmt(payes)+' MRU</div></div>'
+      +'<div style="font-size:16px;font-weight:900;color:#64748b;align-self:center;">=</div>'
+      +'<div style="flex:1;border:2px solid #fca5a5;border-top:3px solid #dc2626;border-radius:7px;padding:6px 12px;"><div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;margin-bottom:1px;">Total Impayé</div><div style="font-size:15px;font-weight:800;color:#dc2626;">'+this.fmt(impayes)+' MRU</div></div>'
       +'</div>'
       +'<table><thead><tr><th>N° Facture</th><th>N° PO</th><th style="width:90px;">Date</th><th>Client</th><th>Objet</th><th class="r" style="width:130px;">Montant HT MRU</th><th style="text-align:center;width:80px;">Statut</th></tr></thead>'
       +'<tbody>'+lignes+'</tbody>'
       +'<tfoot><tr class="totrow"><td colspan="5">TOTAL</td><td class="r">'+this.fmt(totalHT)+' MRU</td><td></td></tr></tfoot></table>'
-      +'</div>'+this.sonebFtr()+'</body></html>';
+      +'</div></body></html>';
     this.openPrintWindow(html);
   }
 
@@ -3531,7 +3531,7 @@ class SonebApp extends React.Component {
     const totalD=rows.reduce((s,r)=>s+(r.debit||0),0);
     const totalC=rows.reduce((s,r)=>s+(r.credit||0),0);
     const periode=(opts.from||opts.to)?(((opts.from?'Du '+this.fmtD(opts.from):''))+(opts.to?' au '+this.fmtD(opts.to):'')):'Toutes périodes';
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:2px;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:7px;padding:5px 10px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:0;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
     const rowsHtml=rows.map(r=>'<tr><td>'+this.fmtD(r.date)+'</td><td>'+r.type+'</td><td>'+(r.ref||'—')+'</td><td>'+(r.note||'')+'</td><td class="r" style="color:'+(r.debit?'#dc2626':'#999')+';">'+(r.debit?this.fmt(r.debit):'')+'</td><td class="r" style="color:'+(r.credit?'#059669':'#999')+';">'+(r.credit?this.fmt(r.credit):'')+'</td><td class="r" style="font-weight:bold;color:'+(r.solde>0?'#dc2626':'#059669')+';">'+this.fmt(r.solde)+'</td></tr>').join('');
     return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Relevé – '+entity.nom+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -3542,23 +3542,23 @@ class SonebApp extends React.Component {
       +'</div>'
       +'<div style="background:#f8fafc;padding:12px 16px;border-left:3px solid #0284c7;margin-bottom:14px;line-height:1.8;"><strong>'+entity.nom+'</strong>'+(entity.adresse?'<br>'+entity.adresse+(entity.ville?' – '+entity.ville:''):'')+(entity.nif?'<br>NIF : '+entity.nif+(entity.rc?' | RC : '+entity.rc:''):'')+(entity.telephone?'<br>Tél : '+entity.telephone:'')+'</div>'
       // Récapitulatif – équation visible Total Débits − Total Crédits = Solde
-      +'<div style="background:#f8fafc;border:2px solid #e2e8f0;border-radius:10px;padding:16px 20px;margin-bottom:14px;">'
-      +'<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px;">Récapitulatif de la Période : '+periode+'</div>'
-      +'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-      +'<div style="flex:1;min-width:140px;background:white;border:1px solid #fecaca;border-top:3px solid #dc2626;border-radius:8px;padding:12px 16px;">'
-      +'<div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;">Total Débits</div>'
-      +'<div style="font-size:20px;font-weight:900;color:#dc2626;">'+this.fmt(totalD)+' MRU</div>'
-      +'<div style="font-size:13px;color:#94a3b8;margin-top:2px;">Factures / achats</div></div>'
-      +'<div style="font-size:28px;font-weight:900;color:#64748b;flex-shrink:0;">−</div>'
-      +'<div style="flex:1;min-width:140px;background:white;border:1px solid #bbf7d0;border-top:3px solid #059669;border-radius:8px;padding:12px 16px;">'
-      +'<div style="font-size:13px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;">Total Crédits</div>'
-      +'<div style="font-size:20px;font-weight:900;color:#059669;">'+this.fmt(totalC)+' MRU</div>'
-      +'<div style="font-size:13px;color:#94a3b8;margin-top:2px;">Règlements / avoirs</div></div>'
-      +'<div style="font-size:28px;font-weight:900;color:#64748b;flex-shrink:0;">=</div>'
-      +'<div style="flex:1;min-width:140px;background:white;border:2px solid '+((totalD-totalC)>0?'#fca5a5':'#6ee7b7')+';border-top:4px solid '+((totalD-totalC)>0?'#dc2626':'#059669')+';border-radius:8px;padding:12px 16px;">'
-      +'<div style="font-size:13px;font-weight:700;color:'+(finalBal>0?'#dc2626':'#059669')+';text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;">Solde Période</div>'
-      +'<div style="font-size:22px;font-weight:900;color:'+((totalD-totalC)>0?'#dc2626':'#059669')+';">'+this.fmt(totalD-totalC)+' MRU</div>'
-      +'<div style="font-size:13px;color:#94a3b8;margin-top:2px;">'+((totalD-totalC)>0?'Débiteur – montant dû':(totalD-totalC)<0?'Créditeur':'Compte soldé')+'</div></div>'
+      +'<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;margin-bottom:10px;">'
+      +'<div style="font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;">Récapitulatif de la Période : '+periode+'</div>'
+      +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+      +'<div style="flex:1;min-width:140px;background:white;border:1px solid #fecaca;border-top:3px solid #dc2626;border-radius:7px;padding:5px 10px;">'
+      +'<div style="font-size:13px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.06em;margin-bottom:0;">Total Débits</div>'
+      +'<div style="font-size:15px;font-weight:800;color:#dc2626;">'+this.fmt(totalD)+' MRU</div>'
+      +'<div style="font-size:13px;color:#94a3b8;margin-top:0;">Factures / achats</div></div>'
+      +'<div style="font-size:17px;font-weight:900;color:#64748b;flex-shrink:0;">−</div>'
+      +'<div style="flex:1;min-width:140px;background:white;border:1px solid #bbf7d0;border-top:3px solid #059669;border-radius:7px;padding:5px 10px;">'
+      +'<div style="font-size:13px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:.06em;margin-bottom:0;">Total Crédits</div>'
+      +'<div style="font-size:15px;font-weight:800;color:#059669;">'+this.fmt(totalC)+' MRU</div>'
+      +'<div style="font-size:13px;color:#94a3b8;margin-top:0;">Règlements / avoirs</div></div>'
+      +'<div style="font-size:17px;font-weight:900;color:#64748b;flex-shrink:0;">=</div>'
+      +'<div style="flex:1;min-width:140px;background:white;border:2px solid '+((totalD-totalC)>0?'#fca5a5':'#6ee7b7')+';border-top:4px solid '+((totalD-totalC)>0?'#dc2626':'#059669')+';border-radius:7px;padding:5px 10px;">'
+      +'<div style="font-size:13px;font-weight:700;color:'+(finalBal>0?'#dc2626':'#059669')+';text-transform:uppercase;letter-spacing:.06em;margin-bottom:0;">Solde Période</div>'
+      +'<div style="font-size:16px;font-weight:900;color:'+((totalD-totalC)>0?'#dc2626':'#059669')+';">'+this.fmt(totalD-totalC)+' MRU</div>'
+      +'<div style="font-size:13px;color:#94a3b8;margin-top:0;">'+((totalD-totalC)>0?'Débiteur – montant dû':(totalD-totalC)<0?'Créditeur':'Compte soldé')+'</div></div>'
       +'</div>'
       +(opts.reportBal&&opts.reportBal!==0?'<div style="margin-top:8px;text-align:right;font-size:13px;color:#64748b;">Solde reporté : <strong>'+this.fmt(opts.reportBal)+' MRU</strong> &nbsp;|&nbsp; Solde général : <strong style="color:'+(finalBal>0?'#dc2626':'#059669')+';">'+this.fmt(finalBal)+' MRU</strong></div>':'')
       +'</div>'
