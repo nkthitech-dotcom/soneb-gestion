@@ -1299,7 +1299,7 @@ class SonebApp extends React.Component {
       const tot = parseFloat(data.totalHT) || 0, q = parseFloat(data.qteEntree) || 0, pr = this.gp(data.produitId);
       lignes = [pr && q > 0 ? { produitId: pr.id, designation: pr.designation, qte: q, pu: Math.round(tot / q * 100) / 100, pt: tot } : { produitId: '', designation: data.objet || 'Facture ' + (data.numero || ''), qte: 1, pu: tot, pt: tot }];
     }
-    this.setState({ modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
+    this.setState({ objetLibre: false, modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
   }
 
   lignesSaisies() {
@@ -1510,6 +1510,20 @@ class SonebApp extends React.Component {
         titre('Matières premières', 'Achetées aux fournisseurs : bons de commande et factures fournisseurs. Elles n\'apparaissent pas dans les documents clients.'),
         this.tbl([{ l: 'Désignation', k: 'designation' }, { l: 'Unité', fn: r => r.unite || '—' }, { l: 'Prix d\'achat MRU', r: true, fn: r => prix(r, 'prixAchat', 'Prix d\'achat') }, { l: 'Stock', r: true, fn: stock }, { l: '', fn: act }], mats, 'Aucune matière première. Ajoutez-en avec « Nouvelle matière première ».')
       ));
+  }
+
+  objetsVente() {
+    return ['BUS PARC', 'GUEST HOUSE', 'TASIAST', 'VILLA', 'TBS', 'MAINTENANCE'].map(x => 'Eau Minérales MANA BENICHAB – ' + x);
+  }
+
+  champObjet() {
+    const h = React.createElement, f = this.state.form || {}, v = f.objet || '', liste = this.objetsVente();
+    const libre = this.state.objetLibre || (v && liste.indexOf(v) < 0);
+    return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+      h('select', { className: 'inp', 'aria-label': 'Objet', value: libre ? '__autre' : v,
+        onChange: e => { const x = e.target.value; if (x === '__autre') this.setState({ objetLibre: true, form: { ...this.state.form, objet: liste.indexOf(v) >= 0 ? '' : v } }); else this.setState({ objetLibre: false, form: { ...this.state.form, objet: x } }); } },
+        h('option', { value: '' }, '— Choisir l\'objet —'), ...liste.map(x => h('option', { key: x, value: x }, x)), h('option', { value: '__autre' }, 'Autre objet (saisir)…')),
+      libre && h('input', { className: 'inp', 'aria-label': 'Autre objet', placeholder: 'Saisir l\'objet', value: v, autoFocus: !v, onChange: e => this.uf('objet', e.target.value) }));
   }
 
   cSolde(cId) {
@@ -3376,7 +3390,7 @@ class SonebApp extends React.Component {
           (modal.type==='facture'||modal.type==='devis'||modal.type==='bl')&&FLD('N° Bon de Commande (PO)',INP('poNum',{ph:'Ex: 165/004216'})),
           modal.type==='bl'&&FLD('Référence Facture',INP('facRef',{ph:'FAC-0062'})),
           modal.type==='avoir'&&clientFactures.length>0&&FLD('Facture liée (optionnel)',SEL('factureId',clientFactures.map(v=>({v:v.id,l:v.numero+' – '+this.fmt(v.totalHT)+' MRU'})),'— Avoir général (aucune facture précise) —')),
-          FLD(modal.type==='avoir'?'Motif de l\'avoir':'Objet',INP('objet',{ph:modal.type==='avoir'?'Retour marchandise, remise, erreur de facturation...':(this.estAchat(modal.type)?'Achat de matières premières – …':'Eau Minérales MANA BENICHAB – ...')})),
+          FLD(modal.type==='avoir'?'Motif de l\'avoir':'Objet',(modal.type==='facture'||modal.type==='bl'||modal.type==='devis')?this.champObjet():INP('objet',{ph:modal.type==='avoir'?'Retour marchandise, remise, erreur de facturation...':(this.estAchat(modal.type)?'Achat de matières premières – …':'Eau Minérales MANA BENICHAB – ...')})),
           lignesTable
         ),
         saveFns[modal.type],true
