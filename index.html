@@ -1629,28 +1629,41 @@ class SonebApp extends React.Component {
   }
 
   printFicheCreance(r, refISO) {
-    const f = n => this.fmt(Math.round(n * 100) / 100), c = r.c, p = this.state.parametres || {};
-    const css = '*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000;margin-bottom:24px}'
-      + '.ec{padding:14px 26px}.top{display:flex;justify-content:space-between;align-items:flex-start;margin:6px 0 16px}'
-      + '.titre{font-size:22px;font-weight:700;text-align:center;margin-bottom:8px}.dt{display:flex;border:1.5px solid #000;width:300px}.dt b{background:#d0d0d0;border-right:1.5px solid #000;padding:3px 0;width:115px;text-align:center}.dt span{padding:3px 10px;flex:1}'
-      + '.doit{width:340px}.doit .h{border:1.5px solid #000;font-weight:700;font-size:15px;padding:1px 6px}.doit .c{padding:3px 4px;line-height:1.45}'
-      + 'table{width:100%;border-collapse:collapse}th{background:#9ec9ff;font-weight:700;padding:5px 6px;border:1.5px solid #000;text-align:center;font-size:13px}td{border:1px solid #000;border-left:1.5px solid #000;border-right:1.5px solid #000;padding:3px 6px;height:20px}'
-      + 'td.r{text-align:right}tbody tr:last-child td{border-bottom:1.5px solid #000}.age{width:auto;margin-top:-1.5px}.age th{background:#fff;border:1.5px solid #000;padding:6px 4px;line-height:1.25}.age td{border:1.5px solid #000;height:30px;text-align:right;font-weight:700}'
-      + '@media print{body{margin-bottom:0}.ec{padding:8px 4px}}';
-    const lignes = r.ouvertes.map(o => '<tr><td>' + this.fmtD(o.date) + '</td><td>' + o.ref + '</td><td>' + [o.objet, o.po ? 'PO ' + o.po : ''].filter(Boolean).join(' – ') + '</td><td class="r">' + f(o.montant) + '</td><td class="r">' + (o.regle ? f(o.regle) : '') + '</td><td class="r">' + f(o.reste) + '</td></tr>').join('');
-    const vides = Math.max(0, 18 - r.ouvertes.length);
-    const vide = '<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(vides);
-    const v = x => x > 0.004 ? f(x) : '-';
+    const f = n => this.fmt(Math.round(n * 100) / 100), c = r.c, D = this.DELAI_PAIEMENT;
+    const ech = d => { const x = new Date(String(d) + 'T00:00:00'); x.setDate(x.getDate() + D); return x.toISOString().slice(0, 10); };
+    const du = Math.max(0, r.solde), retardTot = r.b30 + r.b60 + r.b90 + r.b120;
+    const tr = [['Courant', 'pas encore échu', r.b0, '#0f9d58'], ['Retard 1–30 j', '', r.b30, '#d9a400'], ['Retard 31–60 j', '', r.b60, '#ef7d00'], ['Retard 61–90 j', '', r.b90, '#e2541b'], ['Plus de 90 j', '', r.b120, '#c62828']];
+    const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+      + 'body{font-family:"Segoe UI",Roboto,Arial,sans-serif;font-size:13px;color:#14213d;margin-bottom:24px}.ec{padding:12px 26px}'
+      + '.head{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin:4px 0 14px}'
+      + '.doit{border:1px solid #c9d6ea;border-radius:8px;overflow:hidden}.doit .h{background:#123a7a;color:#fff;font-weight:800;letter-spacing:.12em;padding:5px 12px;font-size:13px}.doit .c{padding:8px 12px;line-height:1.55}.doit .n{font-size:15px;font-weight:800}'
+      + '.ttl{text-align:right}.ttl h1{font-size:26px;font-weight:800;color:#123a7a;letter-spacing:.01em}.ttl .sub{color:#5b6b85;margin:2px 0 8px}'
+      + '.meta{display:grid;grid-template-columns:auto 1fr;border:1px solid #c9d6ea;border-radius:8px;overflow:hidden;text-align:left}.meta b{background:#eef3fb;padding:4px 10px;border-bottom:1px solid #dbe4f2;font-size:13px;color:#33476b}.meta span{padding:4px 10px;border-bottom:1px solid #dbe4f2;font-weight:700}.meta b:nth-last-child(2),.meta span:last-child{border-bottom:0}'
+      + '.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.k{border:1px solid #dbe4f2;border-radius:8px;padding:7px 12px}.k .l{font-size:13px;color:#5b6b85;font-weight:600}.k .v{font-size:17px;font-weight:800;margin-top:1px}.k.du{background:#123a7a;border-color:#123a7a;color:#fff}.k.du .l{color:#c8d7f2}'
+      + 'table.t{width:100%;border-collapse:collapse;font-size:13px}.t th{background:#123a7a;color:#fff;font-weight:700;padding:7px 8px;text-align:left}.t th.r,.t td.r{text-align:right}.t td{padding:6px 8px;border-bottom:1px solid #e3e9f3}.t tbody tr:nth-child(even) td{background:#f6f9fd}'
+      + '.t tfoot td{font-weight:800;border-top:2px solid #123a7a;background:#eef3fb;padding:7px 8px}.badge{display:inline-block;white-space:nowrap;min-width:54px;text-align:center;padding:1px 7px;border-radius:999px;font-weight:700;font-size:12.5px;color:#fff}'
+      + '.ag{margin-top:14px;border:1px solid #dbe4f2;border-radius:8px;overflow:hidden}.ag .bar{display:flex;height:8px;background:#eef1f6}.ag .cells{display:grid;grid-template-columns:repeat(5,1fr) 1.1fr}.ag .cell{padding:7px 10px;border-right:1px solid #e3e9f3}.ag .cell .l{font-size:13px;font-weight:700;color:#5b6b85}.ag .cell .v{font-size:15px;font-weight:800;margin-top:2px}.ag .cell.du{background:#123a7a;color:#fff;border-right:0}.ag .cell.du .l{color:#c8d7f2}'
+      + '.note{margin-top:12px;padding:9px 12px;border-left:3px solid #123a7a;background:#f6f9fd;line-height:1.55}.small{font-size:13px;color:#5b6b85;margin-top:6px}'
+      + '@media print{body{margin-bottom:0}.ec{padding:6px 2px}tr{page-break-inside:avoid}}';
+    const badge = o => { const col = o.retard <= 0 ? '#0f9d58' : o.retard <= 30 ? '#d9a400' : o.retard <= 60 ? '#ef7d00' : o.retard <= 90 ? '#e2541b' : '#c62828'; return '<span class="badge" style="background:' + col + '">' + (o.retard <= 0 ? 'à échoir' : o.retard + ' j') + '</span>'; };
+    const lignes = r.ouvertes.map(o => '<tr><td>' + this.fmtD(o.date) + '</td><td><b>' + o.ref + '</b></td><td>' + [o.objet, o.po ? 'PO ' + o.po : ''].filter(Boolean).join(' – ') + '</td><td>' + this.fmtD(ech(o.date)) + '</td><td class="r">' + f(o.montant) + '</td><td class="r">' + (o.regle ? f(o.regle) : '—') + '</td><td class="r"><b>' + f(o.reste) + '</b></td><td class="r">' + badge(o) + '</td></tr>').join('');
+    const totM = r.ouvertes.reduce((t, o) => t + o.montant, 0), totR = r.ouvertes.reduce((t, o) => t + o.regle, 0);
+    const der = r.dernierRegl;
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>État de compte – ' + c.nom + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
-      + '<div class="ec"><div class="top">'
-      + '<div class="doit"><div class="h">DOIT</div><div class="c"><b>' + c.nom + '</b>' + (c.contact ? '<br>ATTN : ' + c.contact : '') + (c.adresse ? '<br>' + c.adresse : '') + (c.ville ? '<br>' + c.ville : '') + (c.telephone ? '<br>Tél : ' + c.telephone : '') + (c.nif ? '<br>NIF : ' + c.nif : '') + '<br>Code client : ' + (c.code || '—') + '</div></div>'
-      + '<div><div class="titre">État de compte</div><div class="dt"><b>DATE</b><span>' + this.fmtD(refISO) + '</span></div></div></div>'
-      + '<table><thead><tr><th style="width:13%">DATE</th><th style="width:14%">FACTURE N°</th><th>DESCRIPTION</th><th style="width:14%">MONTANT</th><th style="width:14%">RÈGLEMENT</th><th style="width:14%">SOLDE</th></tr></thead><tbody>' + lignes + vide + '</tbody></table>'
-      + '<table class="age"><thead><tr><th style="width:13%">COURANT</th><th style="width:14%">RETARD 1-30<br>JOURS</th><th style="width:15%">RETARD 31-60<br>JOURS</th><th style="width:15%">RETARD 61-90<br>JOURS</th><th style="width:15%">PLUS DE 90<br>JOURS</th><th style="width:14%">MONTANT DÛ</th><th style="border:0;background:none"></th></tr></thead>'
-      + '<tbody><tr><td>' + v(r.b0) + '</td><td>' + v(r.b30) + '</td><td>' + v(r.b60) + '</td><td>' + v(r.b90) + '</td><td>' + v(r.b120) + '</td><td>' + f(Math.max(0, r.solde)) + ' MRU</td><td style="border:0"></td></tr></tbody></table>'
-      + (r.solde > 0 ? '<div style="margin-top:12px">Arrêté le présent état de compte à la somme de <b>' + this.lettres(r.solde) + '</b>.</div>' : '<div style="margin-top:12px;font-weight:700">Compte soldé à cette date.</div>')
-      + '<div style="margin-top:4px;font-size:13px;color:#444">Échéance : ' + this.DELAI_PAIEMENT + ' jours après la date de facture. Règlements et avoirs imputés sur les factures les plus anciennes.</div>'
-      + '<div style="margin-top:22px;display:flex;justify-content:flex-end">' + this.cachetBloc() + '</div>'
+      + '<div class="ec"><div class="head">'
+      + '<div class="doit"><div class="h">DOIT</div><div class="c"><div class="n">' + c.nom + '</div>' + (c.contact ? 'À l\'attention de : ' + c.contact + '<br>' : '') + (c.adresse ? c.adresse + (c.ville ? ', ' + c.ville : '') + '<br>' : (c.ville ? c.ville + '<br>' : '')) + (c.telephone ? 'Tél : ' + c.telephone + '<br>' : '') + (c.nif ? 'NIF : ' + c.nif : '') + '</div></div>'
+      + '<div class="ttl"><h1>État de compte</h1><div class="sub">Relevé des factures restant dues</div>'
+      + '<div class="meta"><b>Date</b><span>' + this.fmtD(refISO) + '</span><b>Code client</b><span>' + (c.code || '—') + '</span><b>Échéance</b><span>' + D + ' jours date de facture</span><b>Dernier règlement</b><span>' + (der ? this.fmtD(der.date) + ' – ' + f(der.montant) + ' MRU' : 'aucun') + '</span></div></div></div>'
+      + '<div class="kpis"><div class="k"><div class="l">Factures dues</div><div class="v">' + r.ouvertes.length + '</div></div><div class="k"><div class="l">Dont en retard</div><div class="v" style="color:' + (retardTot > 0 ? '#c62828' : '#0f9d58') + '">' + f(retardTot) + ' MRU</div></div><div class="k du"><div class="l">Montant dû</div><div class="v">' + f(du) + ' MRU</div></div></div>'
+      + (r.ouvertes.length ? '<table class="t"><thead><tr><th style="width:11%">Date</th><th style="width:12%">Facture N°</th><th>Description</th><th style="width:11%">Échéance</th><th class="r" style="width:12%">Montant</th><th class="r" style="width:12%">Règlement</th><th class="r" style="width:12%">Solde</th><th class="r" style="width:9%">Retard</th></tr></thead><tbody>' + lignes + '</tbody>'
+          + '<tfoot><tr><td colspan="4">TOTAL</td><td class="r">' + f(totM) + '</td><td class="r">' + f(totR) + '</td><td class="r">' + f(du) + '</td><td></td></tr></tfoot></table>'
+        : '<div class="note" style="border-color:#0f9d58">Aucune facture due à cette date : le compte est soldé.</div>')
+      + '<div class="ag"><div class="bar">' + tr.map(t => du > 0 && t[2] > 0 ? '<div style="width:' + (t[2] / du * 100) + '%;background:' + t[3] + '"></div>' : '').join('') + '</div><div class="cells">'
+      + tr.map(t => '<div class="cell" style="border-top:3px solid ' + t[3] + '"><div class="l">' + t[0] + '</div><div class="v" style="color:' + (t[2] > 0.004 ? t[3] : '#9aa7bd') + '">' + (t[2] > 0.004 ? f(t[2]) : '—') + '</div></div>').join('')
+      + '<div class="cell du"><div class="l">MONTANT DÛ</div><div class="v">' + f(du) + ' MRU</div></div></div></div>'
+      + (du > 0 ? '<div class="note">Arrêté le présent état de compte à la somme de <b>' + this.lettres(du) + '</b>.<br>Nous vous remercions de bien vouloir régulariser ce montant dans les meilleurs délais. Si un règlement a été effectué entre-temps, merci de ne pas tenir compte de ce rappel.</div>' : '')
+      + '<div class="small">Règlements et avoirs imputés sur les factures les plus anciennes. Montants en MRU.</div>'
+      + '<div style="margin-top:18px;display:flex;justify-content:flex-end">' + this.cachetBloc() + '</div>'
       + '</div></body></html>';
     this.openPrintWindow(html);
   }
