@@ -404,6 +404,16 @@ textarea.inp{min-height:64px;resize:vertical}
 .cr-total{display:flex;gap:22px;flex-wrap:wrap;justify-content:flex-end;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13.5px}
 .cr-total>span:first-child{font-weight:800;margin-right:auto}
 .cr-age.a120{color:var(--danger)}.cr-age.a90{color:#D9480F}
+.cr-tabs{display:inline-flex;border:1px solid var(--line-strong);border-radius:9px;overflow:hidden;align-self:flex-start}
+.cr-tab{border:0;background:var(--surface);padding:7px 16px;font-size:13.5px;font-weight:650;color:var(--ink-2);cursor:pointer}
+.cr-tab+.cr-tab{border-left:1px solid var(--line-strong)}
+.cr-tab.on{background:var(--brand);color:#fff}
+.cr-grey{display:inline-block;min-width:100%;padding:1px 6px;border-radius:4px;background:#EEF0F3;font-variant-numeric:tabular-nums}
+.cr-grey.is-due{color:var(--danger);font-weight:700}
+.cr-st{display:inline-block;white-space:nowrap;padding:2px 9px;border-radius:5px;font-size:13px;font-weight:700}
+.cr-st.is-attente{background:#ED7D31;color:#fff}.cr-st.is-paye{background:#4EAD34;color:#fff}.cr-st.is-nonechu{background:#DCEBFA;color:#1A4FE0}
+.cr-grey{white-space:nowrap}
+.tbl td .db-top-n{display:block;max-width:220px}
 
 </style>
 </head>
@@ -1551,15 +1561,30 @@ class SonebApp extends React.Component {
     dettes.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const regl = (s.reglementsClients || []).filter(r => r.clientId === c.id && String(r.date || '') <= refISO);
     const avs = (s.avoirsClients || []).filter(a => a.clientId === c.id && String(a.date || '') <= refISO);
-    let credit = regl.reduce((t, r) => t + n(r.montant), 0) + avs.reduce((t, a) => t + n(a.totalHT), 0) + (n(c.soldeInitial) < 0 ? -n(c.soldeInitial) : 0);
+    const delai = parseInt(c.delaiPaiement, 10) > 0 ? parseInt(c.delaiPaiement, 10) : this.DELAI_PAIEMENT;
+    const file = [...regl.map(r => ({ date: r.date, m: n(r.montant), mode: r.mode || 'Autre' })), ...avs.map(a => ({ date: a.date, m: n(a.totalHT), mode: 'Avoir' }))];
+    if (n(c.soldeInitial) < 0) file.push({ date: '0000', m: -n(c.soldeInitial), mode: 'Report' });
+    file.sort((x, y) => String(x.date).localeCompare(String(y.date)));
+    let credit = file.reduce((t, x) => t + x.m, 0);
     const facture = dettes.reduce((t, d) => t + d.montant, 0);
-    const ouvertes = [];
-    dettes.forEach(d => { const imp = Math.min(credit, d.montant); credit -= imp; const reste = Math.round((d.montant - imp) * 100) / 100; const jours = Math.max(0, Math.floor((ref - new Date(String(d.date) + 'T00:00:00')) / 864e5)); if (reste > 0.004) ouvertes.push({ ...d, regle: Math.round(imp * 100) / 100, reste, jours, retard: Math.max(0, jours - this.DELAI_PAIEMENT) }); });
+    const ouvertes = [], toutes = [];
+    let qi = 0;
+    dettes.forEach(d => {
+      let besoin = d.montant, imp = 0; const modes = [];
+      while (besoin > 0.004 && qi < file.length) { const x = file[qi], pris = Math.min(x.m, besoin); if (pris > 0) { imp += pris; besoin -= pris; x.m -= pris; if (modes.indexOf(x.mode) < 0) modes.push(x.mode); } if (x.m <= 0.004) qi++; }
+      credit -= imp;
+      const reste = Math.round((d.montant - imp) * 100) / 100, jours = Math.max(0, Math.floor((ref - new Date(String(d.date) + 'T00:00:00')) / 864e5));
+      const e = new Date(String(d.date) + 'T00:00:00'); e.setDate(e.getDate() + delai);
+      const echeance = e.toISOString().slice(0, 10), retard = reste > 0.004 ? Math.max(0, Math.floor((ref - e) / 864e5)) : 0;
+      const ligne = { ...d, client: c, delai, echeance, regle: Math.round(imp * 100) / 100, reste: Math.max(0, reste), jours, retard, modes,
+        statut: reste <= 0.004 ? 'Payé' : retard > 0 ? 'En attente de paiement' : 'Non échue' };
+      toutes.push(ligne); if (reste > 0.004) ouvertes.push(ligne);
+    });
     const b = { b0: 0, b30: 0, b60: 0, b90: 0, b120: 0 };
     ouvertes.forEach(o => { b[o.retard <= 0 ? 'b0' : o.retard <= 30 ? 'b30' : o.retard <= 60 ? 'b60' : o.retard <= 90 ? 'b90' : 'b120'] += o.reste; });
     const solde = Math.round((facture - regl.reduce((t, r) => t + n(r.montant), 0) - avs.reduce((t, a) => t + n(a.totalHT), 0) - (n(c.soldeInitial) < 0 ? -n(c.soldeInitial) : 0)) * 100) / 100;
     const der = regl.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
-    return { c, facture, regle: regl.reduce((t, r) => t + n(r.montant), 0), avoirs: avs.reduce((t, a) => t + n(a.totalHT), 0), solde, ouvertes, ...b,
+    return { c, facture, regle: regl.reduce((t, r) => t + n(r.montant), 0), avoirs: avs.reduce((t, a) => t + n(a.totalHT), 0), solde, ouvertes, toutes, delai, ...b,
       plusAncien: ouvertes.length ? ouvertes[0].retard : 0, dernierRegl: der || null, credit: Math.max(0, Math.round(credit * 100) / 100) };
   }
 
@@ -1573,43 +1598,93 @@ class SonebApp extends React.Component {
     const tri = s.crTri || 'solde';
     rows.sort((a, b) => tri === 'nom' ? String(a.c.nom).localeCompare(String(b.c.nom)) : tri === 'age' ? b.plusAncien - a.plusAncien : b.solde - a.solde);
     const T = rows.reduce((t, r) => { ['facture', 'regle', 'avoirs', 'solde', 'b0', 'b30', 'b60', 'b90', 'b120'].forEach(k => t[k] += r[k]); return t; }, { facture: 0, regle: 0, avoirs: 0, solde: 0, b0: 0, b30: 0, b60: 0, b90: 0, b120: 0 });
-    return { refISO, rows, T };
+    const fq = String(s.crSearch || '').toLowerCase().trim(), st = s.crStatut || 'nonpayees';
+    let fact = (s.clients || []).flatMap(c => this.creancesClient(c, refISO).toutes)
+      .filter(l => !fq || [l.client.nom, l.client.code, l.ref, l.objet].some(v => String(v || '').toLowerCase().includes(fq)))
+      .filter(l => st === 'toutes' || (st === 'nonpayees' ? l.statut !== 'Payé' : st === 'retard' ? l.statut === 'En attente de paiement' : st === 'payees' ? l.statut === 'Payé' : l.statut === 'Non échue'));
+    fact.sort((a, b) => tri === 'nom' ? String(a.client.nom).localeCompare(String(b.client.nom)) || String(a.date).localeCompare(String(b.date)) : tri === 'solde' ? b.reste - a.reste : b.retard - a.retard || String(a.date).localeCompare(String(b.date)));
+    const TF = fact.reduce((t, l) => { t.montant += l.montant; t.regle += l.regle; t.reste += l.reste; if (l.statut === 'En attente de paiement') { t.retard += l.reste; t.nRetard++; } return t; }, { montant: 0, regle: 0, reste: 0, retard: 0, nRetard: 0 });
+    return { refISO, rows, T, fact, TF };
   }
 
   rCreances() {
-    const h = React.createElement, s = this.state, D = this.creancesData(), f = n => this.fmt(Math.round(n));
+    const h = React.createElement, s = this.state, D = this.creancesData(), f = n => this.fmt(Math.round(n)), vue = s.crVue || 'facture';
     const pct = n => D.T.solde > 0 ? Math.round(n / D.T.solde * 100) + ' %' : '—';
     const ageCell = (v, cls) => h('span', { className: 'cr-age ' + (v > 0.004 ? cls : 'is-zero') }, v > 0.004 ? f(v) : '—');
+    const stCls = { 'Payé': 'is-paye', 'En attente de paiement': 'is-attente', 'Non échue': 'is-nonechu' };
+    const onglet = (k, l) => h('button', { type: 'button', className: 'cr-tab' + (vue === k ? ' on' : ''), 'aria-pressed': vue === k, onClick: () => this.setState({ crVue: k }) }, l);
+    const filtres = h('div', { className: 'btn-row', style: { alignItems: 'center' } },
+      h('input', { className: 'inp', placeholder: vue === 'facture' ? 'Client, n° de facture, objet…' : 'Rechercher un client…', 'aria-label': 'Rechercher', value: s.crSearch || '', onChange: e => this.setState({ crSearch: e.target.value }), style: { width: 250 } }),
+      h('label', { className: 'db-f' }, h('span', null, 'Situation au'), h('input', { className: 'inp', type: 'date', value: D.refISO, onChange: e => this.setState({ crRef: e.target.value }), style: { width: 'auto', minWidth: 0 } })),
+      vue === 'facture' && h('label', { className: 'db-f' }, h('span', null, 'Statut'), h('select', { className: 'inp', value: s.crStatut || 'nonpayees', onChange: e => this.setState({ crStatut: e.target.value }), style: { width: 'auto' } },
+        h('option', { value: 'nonpayees' }, 'Non payées'), h('option', { value: 'retard' }, 'En attente de paiement (en retard)'), h('option', { value: 'nonechue' }, 'Non échues'), h('option', { value: 'payees' }, 'Payées'), h('option', { value: 'toutes' }, 'Toutes les factures'))),
+      h('label', { className: 'db-f' }, h('span', null, 'Trier par'), h('select', { className: 'inp', value: s.crTri || (vue === 'facture' ? 'age' : 'solde'), onChange: e => this.setState({ crTri: e.target.value }), style: { width: 'auto' } },
+        h('option', { value: 'age' }, 'Jours de retard'), h('option', { value: 'solde' }, 'Montant dû'), h('option', { value: 'nom' }, 'Nom du client'))),
+      vue === 'client' && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
+        h('input', { type: 'checkbox', checked: !!s.crTous, onChange: e => this.setState({ crTous: e.target.checked }) }), 'Afficher aussi les clients soldés'));
+    const cartes = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 } },
+      this.sCard('Total des créances', f(D.T.solde), 'MRU · ' + D.rows.filter(r => r.solde > 0.004).length + ' client(s)', 'var(--primary)'),
+      this.sCard('Courant', f(D.T.b0), 'MRU · ' + pct(D.T.b0) + ' · non échu', 'var(--success)'),
+      this.sCard('Retard 1–30 jours', f(D.T.b30), 'MRU · ' + pct(D.T.b30), '#D99A00'),
+      this.sCard('Retard 31–60 jours', f(D.T.b60), 'MRU · ' + pct(D.T.b60), '#E8710A'),
+      this.sCard('Retard 61–90 jours', f(D.T.b90), 'MRU · ' + pct(D.T.b90), '#D9480F'),
+      this.sCard('Plus de 90 jours', f(D.T.b120), 'MRU · ' + pct(D.T.b120), 'var(--danger)'));
+    const parFacture = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+      this.tbl([
+        { l: 'Client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.client.id }), title: 'Ouvrir le relevé' }, r.client.nom) },
+        { l: 'N° facture', fn: r => h('b', null, r.ref) }, { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Délai', r: true, fn: r => r.delai + ' j' },
+        { l: 'Échéance', fn: r => h('span', { className: 'cr-grey' }, this.fmtD(r.echeance)) }, { l: 'Montant', r: true, fn: r => f(r.montant) },
+        { l: 'Versements', r: true, fn: r => f(r.regle) },
+        { l: 'En retard', r: true, fn: r => h('span', { className: 'cr-grey' + (r.statut === 'En attente de paiement' ? ' is-due' : '') }, r.statut === 'En attente de paiement' ? f(r.reste) : r.statut === 'Non échue' ? h('span', { title: 'Pas encore échue' }, '(' + f(r.reste) + ')') : '0') },
+        { l: 'Retard (j)', r: true, fn: r => h('span', { className: 'cr-grey' }, r.retard > 0 ? String(r.retard) : '') },
+        { l: 'Statut', fn: r => h('span', { className: 'cr-st ' + stCls[r.statut], title: r.statut }, r.statut === 'En attente de paiement' ? 'En attente' : r.statut) },
+        { l: 'Mode', fn: r => r.modes.length ? r.modes.join(', ') : h('span', { style: { color: 'var(--muted)' } }, '—') }
+      ], D.fact.map((r, i) => ({ ...r, id: r.client.id + '-' + r.ref + '-' + i })), 'Aucune facture pour ce filtre.'),
+      D.fact.length ? h('div', { className: 'cr-total' }, h('span', null, 'TOTAL (' + D.fact.length + ' facture' + (D.fact.length > 1 ? 's' : '') + ')'), h('span', null, 'Montant ', h('b', null, f(D.TF.montant))),
+        h('span', null, 'Versements ', h('b', null, f(D.TF.regle))), h('span', null, 'Reste dû ', h('b', null, f(D.TF.reste))),
+        h('span', null, 'En retard ', h('b', { style: { color: 'var(--danger)' } }, f(D.TF.retard) + ' MRU'), ' (' + D.TF.nRetard + ')')) : null);
+    const parClient = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+      this.tbl([
+        { l: 'Client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.c.id }), title: 'Ouvrir le relevé' }, r.c.nom) },
+        { l: 'Facturé', r: true, fn: r => f(r.facture) }, { l: 'Réglé', r: true, fn: r => f(r.regle) },
+        { l: 'Solde dû', r: true, fn: r => h('b', { style: { color: r.solde > 0 ? 'var(--danger)' : 'var(--success)' } }, f(r.solde)) },
+        { l: 'Courant', r: true, fn: r => ageCell(r.b0, 'a0') }, { l: 'Retard 1–30', r: true, fn: r => ageCell(r.b30, 'a30') },
+        { l: '31–60', r: true, fn: r => ageCell(r.b60, 'a60') }, { l: '61–90', r: true, fn: r => ageCell(r.b90, 'a90') }, { l: '> 90', r: true, fn: r => ageCell(r.b120, 'a120') },
+        { l: 'Dernier règl.', fn: r => r.dernierRegl ? this.fmtD(r.dernierRegl.date) : h('span', { style: { color: 'var(--muted)' } }, 'aucun') },
+        { l: '', fn: r => this.btn('🖨', () => this.printFicheCreance(this.creancesClient(r.c, D.refISO), D.refISO), { background: 'var(--surface)', padding: '4px 10px' }) }
+      ], D.rows.map(r => ({ ...r, id: r.c.id })), s.crTous ? 'Aucun client.' : 'Aucune créance : tous les clients sont soldés à cette date.'),
+      D.rows.length ? h('div', { className: 'cr-total' }, h('span', null, 'TOTAL'), h('span', null, 'Facturé ', h('b', null, f(D.T.facture))), h('span', null, 'Réglé ', h('b', null, f(D.T.regle))),
+        h('span', null, 'Avoirs ', h('b', null, f(D.T.avoirs))), h('span', null, 'Solde dû ', h('b', { style: { color: 'var(--danger)' } }, f(D.T.solde) + ' MRU'))) : null);
     return h('div', { style: { flex: 1, overflow: 'auto' } },
-      this.pgHdr('Suivi des créances clients', 'Montants dus par client et ancienneté des factures impayées, au ' + this.fmtD(D.refISO), [
-        this.btn('📊 Excel', () => this.exportCreancesExcel(D), { background: 'var(--surface)' }),
-        this.btn('🖨 Imprimer la fiche', () => this.printCreances(D), { background: 'var(--primary)', color: 'white' })]),
+      this.pgHdr('Suivi des créances clients', 'Factures dues, échéances et retards de paiement, au ' + this.fmtD(D.refISO), [
+        this.btn('📊 Excel', () => vue === 'facture' ? this.exportSuiviFacturesExcel(D) : this.exportCreancesExcel(D), { background: 'var(--surface)' }),
+        this.btn('🖨 Imprimer', () => vue === 'facture' ? this.printSuiviFactures(D) : this.printCreances(D), { background: 'var(--primary)', color: 'white' })]),
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
-        h('div', { className: 'btn-row', style: { alignItems: 'center' } },
-          h('input', { className: 'inp', placeholder: 'Rechercher un client…', 'aria-label': 'Rechercher un client', value: s.crSearch || '', onChange: e => this.setState({ crSearch: e.target.value }), style: { width: 260 } }),
-          h('label', { className: 'db-f' }, h('span', null, 'Situation au'), h('input', { className: 'inp', type: 'date', value: D.refISO, onChange: e => this.setState({ crRef: e.target.value }), style: { width: 'auto' } })),
-          h('label', { className: 'db-f' }, h('span', null, 'Trier par'), h('select', { className: 'inp', value: s.crTri || 'solde', onChange: e => this.setState({ crTri: e.target.value }), style: { width: 'auto' } },
-            h('option', { value: 'solde' }, 'Montant dû'), h('option', { value: 'age' }, 'Ancienneté'), h('option', { value: 'nom' }, 'Nom du client'))),
-          h('label', { className: 'inline', style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
-            h('input', { type: 'checkbox', checked: !!s.crTous, onChange: e => this.setState({ crTous: e.target.checked }) }), 'Afficher aussi les clients soldés')),
-        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 } },
-          this.sCard('Total des créances', f(D.T.solde) + ' MRU', D.rows.filter(r => r.solde > 0.004).length + ' client(s) débiteur(s)', 'var(--primary)'),
-          this.sCard('Courant', f(D.T.b0) + ' MRU', pct(D.T.b0) + ' · pas encore échu', 'var(--success)'),
-          this.sCard('Retard 1–30 jours', f(D.T.b30) + ' MRU', pct(D.T.b30), '#D99A00'),
-          this.sCard('Retard 31–60 jours', f(D.T.b60) + ' MRU', pct(D.T.b60), '#E8710A'),
-          this.sCard('Retard 61–90 jours', f(D.T.b90) + ' MRU', pct(D.T.b90), '#D9480F'),
-          this.sCard('Plus de 90 jours', f(D.T.b120) + ' MRU', pct(D.T.b120), 'var(--danger)')),
-        this.tbl([
-          { l: 'Client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.c.id }), title: 'Ouvrir le relevé' }, r.c.nom) },
-          { l: 'Facturé', r: true, fn: r => f(r.facture) }, { l: 'Réglé', r: true, fn: r => f(r.regle) },           { l: 'Solde dû', r: true, fn: r => h('b', { style: { color: r.solde > 0 ? 'var(--danger)' : 'var(--success)' } }, f(r.solde)) },
-          { l: 'Courant', r: true, fn: r => ageCell(r.b0, 'a0') }, { l: 'Retard 1–30', r: true, fn: r => ageCell(r.b30, 'a30') },
-          { l: '31–60', r: true, fn: r => ageCell(r.b60, 'a60') }, { l: '61–90', r: true, fn: r => ageCell(r.b90, 'a90') }, { l: '> 90', r: true, fn: r => ageCell(r.b120, 'a120') },
-          { l: 'Dernier règl.', fn: r => r.dernierRegl ? this.fmtD(r.dernierRegl.date) : h('span', { style: { color: 'var(--muted)' } }, 'aucun') },
-          { l: '', fn: r => this.btn('🖨', () => this.printFicheCreance(this.creancesClient(r.c, D.refISO), D.refISO), { background: 'var(--surface)', padding: '4px 10px' }) }
-        ], D.rows.map(r => ({ ...r, id: r.c.id })), s.crTous ? 'Aucun client.' : 'Aucune créance : tous les clients sont soldés à cette date.'),
-        D.rows.length ? h('div', { className: 'cr-total' }, h('span', null, 'TOTAL'), h('span', null, 'Facturé ', h('b', null, f(D.T.facture))), h('span', null, 'Réglé ', h('b', null, f(D.T.regle))),
-          h('span', null, 'Avoirs ', h('b', null, f(D.T.avoirs))), h('span', null, 'Solde dû ', h('b', { style: { color: 'var(--danger)' } }, f(D.T.solde) + ' MRU'))) : null,
-        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Échéance : ' + this.DELAI_PAIEMENT + ' jours après la date de facture. « Courant » = pas encore échu ; le retard compte les jours après l\'échéance. Règlements et avoirs imputés sur les factures les plus anciennes.')));
+        h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Affichage' }, onglet('facture', 'Par facture'), onglet('client', 'Par client')),
+        filtres, cartes, vue === 'facture' ? parFacture : parClient,
+        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours après la date de facture (ou le délai inscrit sur la fiche du client). Les versements (règlements et avoirs) sont imputés sur les factures les plus anciennes ; le mode de règlement est celui des versements imputés.')));
+  }
+
+  printSuiviFactures(D) {
+    const f = n => this.fmt(Math.round(n));
+    const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000;margin-bottom:24px}'
+      + 'table{width:100%;border-collapse:collapse}th{background:#000;color:#fff;font-weight:400;padding:5px 5px;border:1px solid #fff;text-align:center;line-height:1.2}td{border:1px solid #d6d6d6;padding:3px 5px;white-space:nowrap}td.r{text-align:right}td.c{text-align:center}td.g{background:#c0c0c0}'
+      + 'td.att{background:#ed7d31}td.pay{background:#4ead34}td.nec{background:#9dc3e6}tfoot td{font-weight:700;background:#f2f2f2;border-top:2px solid #000}@media print{body{margin-bottom:0}@page{size:A4 landscape;margin:8mm}tr{page-break-inside:avoid}}';
+    const cls = { 'Payé': 'pay', 'En attente de paiement': 'att', 'Non échue': 'nec' };
+    const lignes = D.fact.map(l => '<tr><td>' + l.client.nom + '</td><td>' + l.ref + '</td><td class="c">' + this.fmtD(l.date) + '</td><td class="c">' + l.delai + '</td><td class="c g">' + this.fmtD(l.echeance) + '</td><td class="r">' + f(l.montant) + '</td><td class="r">' + f(l.regle) + '</td><td class="r g">' + (l.statut === 'En attente de paiement' ? f(l.reste) : '0') + '</td><td class="r g">' + (l.retard > 0 ? l.retard : '') + '</td><td class="' + cls[l.statut] + '">' + l.statut + '</td><td>' + (l.modes.join(', ') || '') + '</td></tr>').join('');
+    const T = D.TF;
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Suivi des créances clients – ' + this.fmtD(D.refISO) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
+      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:19px;font-weight:700">SUIVI DES CRÉANCES CLIENTS</div><div style="color:#444">Situation au <b>' + this.fmtD(D.refISO) + '</b> &nbsp;·&nbsp; ' + D.fact.length + ' facture(s)</div></div>'
+      + '<table><thead><tr><th>Nom du client</th><th>N° facture</th><th>Date de<br>facture</th><th>Délai en<br>jours</th><th>Date<br>échéance</th><th>Montant<br>Total</th><th>Versements<br>effectués par le<br>client</th><th>Somme en<br>retard de<br>paiement</th><th>Nombre de<br>jours de<br>retard</th><th>Statut</th><th>Mode de<br>règlement</th></tr></thead>'
+      + '<tbody>' + lignes + '</tbody><tfoot><tr><td colspan="5">TOTAL</td><td class="r">' + f(T.montant) + '</td><td class="r">' + f(T.regle) + '</td><td class="r">' + f(T.retard) + '</td><td colspan="3">Reste dû total : ' + f(T.reste) + ' MRU</td></tr></tfoot></table>'
+      + '<div style="margin-top:6px;font-size:13px;color:#444">Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours (ou délai du client). Versements imputés sur les factures les plus anciennes. Montants en MRU.</div></div></body></html>';
+    this.openPrintWindow(html);
+  }
+
+  exportSuiviFacturesExcel(D) {
+    const headers = ['Nom du client', 'N° facture', 'Date de facture', 'Délai en jours', 'Date échéance', 'Montant total', 'Versements effectués', 'Somme en retard de paiement', 'Nombre de jours de retard', 'Statut', 'Mode de règlement'];
+    const rows = D.fact.map(l => [l.client.nom, l.ref, this.fmtD(l.date), l.delai, this.fmtD(l.echeance), l.montant, l.regle, l.statut === 'En attente de paiement' ? l.reste : 0, l.retard || '', l.statut, l.modes.join(', ')]);
+    this.exportCSV(headers, rows, 'Suivi_creances_factures_' + D.refISO);
   }
 
   printCreances(D) {
