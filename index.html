@@ -424,6 +424,14 @@ textarea.inp{min-height:64px;resize:vertical}
 .cr-grp-h{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 14px;background:#F2F6FC;border-bottom:1px solid var(--line);font-size:13px}
 .cr-grp-h>b:first-child{font-size:14px;margin-right:auto}
 .cr-grp .tbl-wrap{border:0;border-radius:0}
+/* Eau déposée (villes) */
+.dep-tbl th,.dep-tbl td{padding:6px 8px;white-space:nowrap}
+.dep-tbl th.c{text-align:center}.dep-tbl th.dep-g1,.dep-tbl td.dep-pu{background:#F4F7FB}.dep-tbl th.dep-g2,.dep-tbl td.dep-q{background:#EEF6EC}
+.dep-tbl td.dep-q{font-weight:700}
+.dep-tbl tr.dep-st td{background:#F2F6FC;font-weight:700;border-top:1px solid var(--line-strong)}
+.dep-tbl tfoot tr.dep-tot td{background:#E6EDF8;font-weight:800;border-top:2px solid var(--brand)}
+.dep-villes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.dep-ville{padding:3px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 
 </style>
 </head>
@@ -1567,7 +1575,7 @@ class SonebApp extends React.Component {
     const n = x => parseFloat(x) || 0, s = this.state, ref = new Date(refISO + 'T00:00:00');
     const dettes = [];
     if (n(c.soldeInitial) > 0) dettes.push({ date: c.soldeInitialDate || ((s.exercice || ref.getFullYear()) + '-01-01'), ref: 'À nouveau ' + (c.soldeInitialExercice || ''), objet: 'Solde reporté', montant: n(c.soldeInitial) });
-    (s.ventes || []).filter(v => v.clientId === c.id && String(v.date || '') <= refISO).forEach(v => dettes.push({ date: v.date, ref: v.numero, objet: v.objet || '', po: v.poNum || '', montant: n(v.totalHT) }));
+    (s.ventes || []).filter(v => v.clientId === c.id && String(v.date || '') <= refISO).forEach(v => dettes.push({ date: v.date, ref: v.numero, objet: v.objet || '', po: v.poNum || '', montant: n(v.totalHT), lignes: v.lignes || [] }));
     dettes.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const regl = (s.reglementsClients || []).filter(r => r.clientId === c.id && String(r.date || '') <= refISO);
     const avs = (s.avoirsClients || []).filter(a => a.clientId === c.id && String(a.date || '') <= refISO);
@@ -1626,9 +1634,10 @@ class SonebApp extends React.Component {
     const filtres = h('div', { className: 'btn-row', style: { alignItems: 'center' } },
       h('input', { className: 'inp', placeholder: vue === 'facture' ? 'Client, n° de facture, objet…' : 'Rechercher un client…', 'aria-label': 'Rechercher', value: s.crSearch || '', onChange: e => this.setState({ crSearch: e.target.value }), style: { width: 250 } }),
       h('label', { className: 'db-f' }, h('span', null, 'Situation au'), h('input', { className: 'inp', type: 'date', value: D.refISO, onChange: e => this.setState({ crRef: e.target.value }), style: { width: 'auto', minWidth: 0 } })),
-      vue === 'facture' && h('label', { className: 'db-f' }, h('span', null, 'Statut'), h('select', { className: 'inp', value: s.crStatut || 'nonpayees', onChange: e => this.setState({ crStatut: e.target.value }), style: { width: 'auto' } },
+      vue === 'depot' && this.filtreVille(),
+      (vue === 'facture' || vue === 'depot') && h('label', { className: 'db-f' }, h('span', null, 'Statut'), h('select', { className: 'inp', value: s.crStatut || 'nonpayees', onChange: e => this.setState({ crStatut: e.target.value }), style: { width: 'auto' } },
         h('option', { value: 'nonpayees' }, 'Non payées'), h('option', { value: 'retard' }, 'En attente de paiement (en retard)'), h('option', { value: 'nonechue' }, 'Non échues'), h('option', { value: 'payees' }, 'Payées'), h('option', { value: 'toutes' }, 'Toutes les factures'))),
-      h('label', { className: 'db-f' }, h('span', null, 'Trier par'), h('select', { className: 'inp', value: s.crTri || (vue === 'facture' ? 'age' : 'solde'), onChange: e => this.setState({ crTri: e.target.value }), style: { width: 'auto' } },
+      vue !== 'depot' && h('label', { className: 'db-f' }, h('span', null, 'Trier par'), h('select', { className: 'inp', value: s.crTri || (vue === 'facture' ? 'age' : 'solde'), onChange: e => this.setState({ crTri: e.target.value }), style: { width: 'auto' } },
         h('option', { value: 'age' }, 'Jours de retard'), h('option', { value: 'solde' }, 'Montant dû'), h('option', { value: 'nom' }, 'Nom du client'))),
       vue === 'facture' && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
         h('input', { type: 'checkbox', checked: !!s.crGroupe, onChange: e => this.setState({ crGroupe: e.target.checked }) }), 'Regrouper par client'),
@@ -1681,12 +1690,116 @@ class SonebApp extends React.Component {
         h('span', null, 'Avoirs ', h('b', null, f(D.T.avoirs))), h('span', null, 'Solde dû ', h('b', { style: { color: 'var(--danger)' } }, f(D.T.solde) + ' MRU'))) : null);
     return h('div', { style: { flex: 1, overflow: 'auto' } },
       this.pgHdr('Suivi des créances clients', 'Factures dues, échéances et retards de paiement, au ' + this.fmtD(D.refISO), [
-        this.btn('📊 Excel', () => vue === 'facture' ? this.exportSuiviFacturesExcel(D) : this.exportCreancesExcel(D), { background: 'var(--surface)' }),
-        this.btn('🖨 Imprimer', () => vue === 'facture' ? this.printSuiviFactures(D) : this.printCreances(D), { background: 'var(--primary)', color: 'white' })]),
+        this.btn('📊 Excel', () => vue === 'facture' ? this.exportSuiviFacturesExcel(D) : vue === 'depot' ? this.exportDepotsExcel(this.depotsData(D)) : this.exportCreancesExcel(D), { background: 'var(--surface)' }),
+        this.btn('🖨 Imprimer', () => vue === 'facture' ? this.printSuiviFactures(D) : vue === 'depot' ? this.printDepots(this.depotsData(D)) : this.printCreances(D), { background: 'var(--primary)', color: 'white' })]),
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
-        h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Affichage' }, onglet('facture', 'Par facture'), onglet('client', 'Par client')),
-        filtres, cartes, vue === 'facture' ? parFacture : parClient,
+        h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Affichage' }, onglet('facture', 'Par facture'), onglet('client', 'Par client'), onglet('depot', 'Eau déposée (villes)')),
+        filtres, vue === 'depot' ? this.rDepots(D) : cartes, vue === 'facture' ? parFacture : vue === 'client' ? parClient : null,
         h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours après la date de facture, sauf si un autre délai est inscrit sur la fiche du client (Clients → modifier). Les versements (règlements et avoirs) sont imputés sur les factures les plus anciennes ; le mode de règlement est celui des versements imputés.')));
+  }
+
+  // ── Eau déposée chez les clients des villes (modèle « CLIENT SONEB À L'INTÉRIEUR ») ──
+  estNkc(v) { return /nouakchott|^nkc$/i.test(String(v || '').trim()); }
+
+  villeDefaut() { return (this.state.clients || []).some(c => String(c.ville || '').trim() && !this.estNkc(c.ville)) ? '__int' : ''; }
+
+  filtreVille() {
+    const h = React.createElement, s = this.state, v = s.crVille ?? this.villeDefaut();
+    const villes = [...new Set((s.clients || []).map(c => String(c.ville || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return h('label', { className: 'db-f' }, h('span', null, 'Ville'), h('select', { className: 'inp', value: v, onChange: e => this.setState({ crVille: e.target.value }), style: { width: 'auto' } },
+      h('option', { value: '__int' }, 'Intérieur (hors Nouakchott)'), h('option', { value: '' }, 'Toutes les villes'), ...villes.map(x => h('option', { key: x, value: x }, x))));
+  }
+
+  volumeL(p) {
+    const m = String(p && p.designation || '').match(/(\d+(?:[.,]\d+)?)\s*(ml|cl|l|litres?|gallons?|gal)\b/i);
+    if (!m) return 9999;
+    const x = parseFloat(m[1].replace(',', '.')), u = m[2].toLowerCase();
+    return u === 'ml' ? x / 1000 : u === 'cl' ? x / 100 : /^g/.test(u) ? x * 3.785 : x;
+  }
+
+  depotsData(D) {
+    const s = this.state, v = s.crVille ?? this.villeDefaut(), n = x => parseFloat(x) || 0;
+    const okV = c => v === '' ? true : v === '__int' ? (String(c.ville || '').trim() && !this.estNkc(c.ville)) : String(c.ville || '').trim() === v;
+    const lignes = D.fact.filter(l => okV(l.client));
+    const ids = new Set(); lignes.forEach(l => (l.lignes || []).forEach(x => { if (x.produitId && this.gp(x.produitId)) ids.add(x.produitId); }));
+    const formats = [...ids].map(id => this.gp(id)).sort((a, b) => this.volumeL(b) - this.volumeL(a));
+    const autres = lignes.some(l => (l.lignes || []).some(x => !x.produitId || !this.gp(x.produitId)));
+    const rows = lignes.map(l => {
+      const q = {}, pu = {}; let qa = 0;
+      (l.lignes || []).forEach(x => { if (x.produitId && this.gp(x.produitId)) { q[x.produitId] = (q[x.produitId] || 0) + n(x.qte); if (pu[x.produitId] == null) pu[x.produitId] = n(x.pu); } else qa += n(x.qte); });
+      return { ...l, q, pu, qa };
+    });
+    const G = []; rows.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(r => { let g = G.find(x => x.c.id === r.client.id); if (!g) G.push(g = { c: r.client, L: [] }); g.L.push(r); });
+    const tot = L => { const t = { q: {}, qa: 0, montant: 0, avance: 0, reste: 0 }; L.forEach(r => { formats.forEach(p => t.q[p.id] = (t.q[p.id] || 0) + (r.q[p.id] || 0)); t.qa += r.qa; t.montant += r.montant; t.avance += r.regle; t.reste += r.reste; }); return t; };
+    G.forEach(g => g.t = tot(g.L));
+    const parVille = {}; rows.forEach(r => { const k = String(r.client.ville || '').trim() || 'Sans ville'; parVille[k] = (parVille[k] || 0) + r.reste; });
+    return { refISO: D.refISO, ville: v, formats, autres, G, T: tot(rows), n: rows.length, parVille };
+  }
+
+  rDepots(D) {
+    const h = React.createElement, X = this.depotsData(D), f = n => this.fmt(Math.round(n)), F = X.formats, cp = p => this.courtProduit(p);
+    const nb = F.length + (X.autres ? 1 : 0);
+    const qte = (q, id) => q[id] ? this.fmt(q[id]) : '';
+    const ligne = (r, first) => h('tr', { key: r.client.id + r.ref + r.date },
+      h('td', null, this.fmtD(r.date)), h('td', null, first ? (r.client.ville || '—') : ''), h('td', null, first ? h('b', null, r.client.nom) : ''), h('td', null, r.ref),
+      ...F.map(p => h('td', { key: 'p' + p.id, className: 'r dep-pu' }, r.pu[p.id] != null ? this.fmt(r.pu[p.id]) : '')), X.autres && h('td', { className: 'r dep-pu' }, ''),
+      ...F.map(p => h('td', { key: 'q' + p.id, className: 'r dep-q' }, qte(r.q, p.id))), X.autres && h('td', { className: 'r dep-q' }, r.qa ? this.fmt(r.qa) : ''),
+      h('td', { className: 'r' }, f(r.montant)), h('td', { className: 'r' }, r.regle ? f(r.regle) : ''),
+      h('td', { className: 'r' }, r.reste > 0.004 ? h('b', { style: { color: 'var(--danger)' } }, f(r.reste)) : h('span', { style: { color: 'var(--success)', fontWeight: 700 } }, 'Soldé')));
+    const total = (t, lib, cls) => h('tr', { className: cls }, h('td', { colSpan: 4 }, lib), ...F.map(p => h('td', { key: 'tp' + p.id })), X.autres && h('td', null),
+      ...F.map(p => h('td', { key: 'tq' + p.id, className: 'r' }, t.q[p.id] ? this.fmt(t.q[p.id]) : '')), X.autres && h('td', { className: 'r' }, t.qa ? this.fmt(t.qa) : ''),
+      h('td', { className: 'r' }, f(t.montant)), h('td', { className: 'r' }, f(t.avance)), h('td', { className: 'r' }, h('b', { style: { color: t.reste > 0.004 ? 'var(--danger)' : 'var(--success)' } }, f(t.reste))));
+    const unites = F.reduce((a, p) => a + (X.T.q[p.id] || 0), 0) + X.T.qa;
+    return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 12 } },
+        this.sCard('Eau déposée', this.fmt(unites), 'unités · ' + X.n + ' dépôt(s)', 'var(--primary)'),
+        this.sCard('Montant', f(X.T.montant), 'MRU', '#5B6B85'),
+        this.sCard('Avances reçues', f(X.T.avance), 'MRU · ' + (X.T.montant ? Math.round(X.T.avance / X.T.montant * 100) : 0) + ' %', 'var(--success)'),
+        this.sCard('Restant dû', f(X.T.reste), 'MRU · ' + X.G.filter(g => g.t.reste > 0.004).length + ' client(s)', 'var(--danger)')),
+      Object.keys(X.parVille).length > 1 && h('div', { className: 'dep-villes' }, h('span', null, 'Restant par ville :'), ...Object.entries(X.parVille).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('span', { key: k, className: 'dep-ville' }, k, ' ', h('b', null, f(v))))),
+      X.n ? h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl dep-tbl' },
+        h('thead', null,
+          h('tr', null, h('th', { rowSpan: 2 }, 'Date'), h('th', { rowSpan: 2 }, 'Ville'), h('th', { rowSpan: 2 }, 'Client'), h('th', { rowSpan: 2 }, 'N° facture'),
+            h('th', { colSpan: nb, className: 'c dep-g1' }, 'Prix unité'), h('th', { colSpan: nb, className: 'c dep-g2' }, 'Eau minérale (quantités)'),
+            h('th', { rowSpan: 2, className: 'r' }, 'Montant'), h('th', { rowSpan: 2, className: 'r' }, 'Avance'), h('th', { rowSpan: 2, className: 'r' }, 'Restant dû')),
+          h('tr', null, ...F.map(p => h('th', { key: 'hp' + p.id, className: 'r dep-g1' }, cp(p))), X.autres && h('th', { className: 'r dep-g1' }, 'Autre'),
+            ...F.map(p => h('th', { key: 'hq' + p.id, className: 'r dep-g2' }, cp(p))), X.autres && h('th', { className: 'r dep-g2' }, 'Autre'))),
+        h('tbody', null, ...X.G.flatMap(g => [...g.L.map((r, i) => ligne(r, i === 0)), ...(g.L.length > 1 ? [total(g.t, 'Sous-total ' + g.c.nom, 'dep-st')] : [])])),
+        h('tfoot', null, total(X.T, 'TOTAL', 'dep-tot'))))
+        : h('div', { className: 'empty' }, X.ville === '__int' ? 'Aucune facture pour des clients hors Nouakchott. Renseignez la ville dans la fiche de chaque client (Clients → modifier → Ville).' : 'Aucune facture pour ce filtre.'));
+  }
+
+  printDepots(X) {
+    const f = n => this.fmt(Math.round(n)), F = X.formats, cp = p => this.courtProduit(p), nb = F.length + (X.autres ? 1 : 0);
+    const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Tahoma,Verdana,Arial,sans-serif;font-size:13px;color:#000;margin-bottom:24px}'
+      + 'table{width:100%;border-collapse:collapse}th{font-weight:700;padding:4px 5px;border:1px solid #000;text-align:center;background:#f2f2f2;white-space:nowrap}td{border:1px solid #000;padding:2px 5px;white-space:nowrap}td.r{text-align:right}td.c{text-align:center}'
+      + 'tr.st td{background:#eef2f7;font-weight:700}tfoot td{font-weight:700;background:#dfe6f0;border-top:2px solid #000}.neg{color:#b00000;font-weight:700}@media print{body{margin-bottom:0}@page{size:A4 landscape;margin:8mm}tr{page-break-inside:avoid}}';
+    const lib = X.ville === '__int' ? 'CLIENTS SONEB À L\'INTÉRIEUR' : X.ville ? 'CLIENTS SONEB – ' + X.ville.toUpperCase() : 'CLIENTS SONEB';
+    const row = (r, first) => '<tr><td class="c">' + this.fmtD(r.date) + '</td><td class="c">' + (first ? (r.client.ville || '') : '') + '</td><td class="c">' + (first ? r.client.nom : '') + '</td><td class="c">' + r.ref + '</td>'
+      + F.map(p => '<td class="c">' + (r.pu[p.id] != null ? this.fmt(r.pu[p.id]) : '') + '</td>').join('') + (X.autres ? '<td></td>' : '')
+      + F.map(p => '<td class="c">' + (r.q[p.id] ? this.fmt(r.q[p.id]) : '') + '</td>').join('') + (X.autres ? '<td class="c">' + (r.qa ? this.fmt(r.qa) : '') + '</td>' : '')
+      + '<td class="r">' + f(r.montant) + '</td><td class="r">' + (r.regle ? f(r.regle) : '') + '</td><td class="r' + (r.reste > 0.004 ? ' neg' : '') + '">' + (r.reste > 0.004 ? f(r.reste) : 'Soldé') + '</td></tr>';
+    const tot = (t, l, cls) => '<tr class="' + cls + '"><td colspan="' + (4 + nb) + '">' + l + '</td>' + F.map(p => '<td class="c">' + (t.q[p.id] ? this.fmt(t.q[p.id]) : '') + '</td>').join('') + (X.autres ? '<td class="c">' + (t.qa ? this.fmt(t.qa) : '') + '</td>' : '')
+      + '<td class="r">' + f(t.montant) + '</td><td class="r">' + f(t.avance) + '</td><td class="r neg">' + f(t.reste) + '</td></tr>';
+    const corps = X.G.map(g => g.L.map((r, i) => row(r, i === 0)).join('') + (g.L.length > 1 ? tot(g.t, 'Sous-total ' + g.c.nom, 'st') : '')).join('');
+    const villes = Object.entries(X.parVille).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' : <b>' + f(v) + '</b>').join(' &nbsp;·&nbsp; ');
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Eau déposée – ' + lib + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
+      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:15px;font-weight:700">' + lib + '</div><div style="text-align:right"><div style="font-size:15px;font-weight:700">EAU DÉPOSÉE</div><div style="color:#444">Situation au ' + this.fmtD(X.refISO) + '</div></div></div>'
+      + '<table><thead><tr><th rowspan="2">Date</th><th rowspan="2">Ville</th><th rowspan="2">Client</th><th rowspan="2">N° facture</th><th colspan="' + nb + '">Prix unité</th><th colspan="' + nb + '">EAU MINÉRALE</th><th rowspan="2">Montant</th><th rowspan="2">Avance</th><th rowspan="2">Restant dû</th></tr>'
+      + '<tr>' + F.map(p => '<th>' + cp(p) + '</th>').join('') + (X.autres ? '<th>Autre</th>' : '') + F.map(p => '<th>' + cp(p) + '</th>').join('') + (X.autres ? '<th>Autre</th>' : '') + '</tr></thead>'
+      + '<tbody>' + corps + '</tbody><tfoot>' + tot(X.T, 'TOTAL', '') + '</tfoot></table>'
+      + (Object.keys(X.parVille).length > 1 ? '<div style="margin-top:6px">Restant par ville : ' + villes + '</div>' : '')
+      + '<div style="margin-top:4px;font-size:13px;color:#444">Avances = règlements imputés sur les factures les plus anciennes du client. Montants en MRU.</div></div></body></html>';
+    this.openPrintWindow(html);
+  }
+
+  exportDepotsExcel(X) {
+    const F = X.formats, cp = p => this.courtProduit(p);
+    const headers = ['Date', 'Ville', 'Client', 'N° facture', ...F.map(p => 'Prix ' + cp(p)), ...(X.autres ? ['Prix autre'] : []), ...F.map(p => 'Qté ' + cp(p)), ...(X.autres ? ['Qté autre'] : []), 'Montant', 'Avance', 'Restant dû'];
+    const rows = [];
+    X.G.forEach(g => g.L.forEach(r => rows.push([this.fmtD(r.date), r.client.ville || '', r.client.nom, r.ref, ...F.map(p => r.pu[p.id] ?? ''), ...(X.autres ? [''] : []), ...F.map(p => r.q[p.id] || ''), ...(X.autres ? [r.qa || ''] : []), r.montant, r.regle, r.reste])));
+    rows.push(['TOTAL', '', '', '', ...F.map(() => ''), ...(X.autres ? [''] : []), ...F.map(p => X.T.q[p.id] || ''), ...(X.autres ? [X.T.qa || ''] : []), X.T.montant, X.T.avance, X.T.reste]);
+    this.exportCSV(headers, rows, 'Eau_deposee_' + X.refISO);
   }
 
   printSuiviFactures(D) {
