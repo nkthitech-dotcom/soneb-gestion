@@ -414,6 +414,16 @@ textarea.inp{min-height:64px;resize:vertical}
 .cr-st.is-attente{background:#ED7D31;color:#fff}.cr-st.is-paye{background:#4EAD34;color:#fff}.cr-st.is-nonechu{background:#DCEBFA;color:#1A4FE0}
 .cr-grey{white-space:nowrap}
 .tbl td .db-top-n{display:block;max-width:220px}
+/* Suivi des créances : améliorations */
+.cr-grey.is-ok{color:var(--success)}
+.cr-vers{display:inline-flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:90px}
+.cr-vers i{display:block;width:72px;height:4px;border-radius:3px;background:#E3E8EF;overflow:hidden}.cr-vers i b{display:block;height:100%;background:var(--success)}
+.cr-ret{display:inline-block;white-space:nowrap;padding:1px 8px;border-radius:5px;font-weight:700;font-size:13px}
+.cr-ret.r1{background:#FFF1C2;color:#7A5200}.cr-ret.r2{background:#FFDDB8;color:#8A3B00}.cr-ret.r3{background:#FFC7B0;color:#9A2300}.cr-ret.r4{background:#C62828;color:#fff}
+.cr-grp{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.cr-grp-h{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:9px 14px;background:#F2F6FC;border-bottom:1px solid var(--line);font-size:13px}
+.cr-grp-h>b:first-child{font-size:14px;margin-right:auto}
+.cr-grp .tbl-wrap{border:0;border-radius:0}
 
 </style>
 </head>
@@ -1620,6 +1630,8 @@ class SonebApp extends React.Component {
         h('option', { value: 'nonpayees' }, 'Non payées'), h('option', { value: 'retard' }, 'En attente de paiement (en retard)'), h('option', { value: 'nonechue' }, 'Non échues'), h('option', { value: 'payees' }, 'Payées'), h('option', { value: 'toutes' }, 'Toutes les factures'))),
       h('label', { className: 'db-f' }, h('span', null, 'Trier par'), h('select', { className: 'inp', value: s.crTri || (vue === 'facture' ? 'age' : 'solde'), onChange: e => this.setState({ crTri: e.target.value }), style: { width: 'auto' } },
         h('option', { value: 'age' }, 'Jours de retard'), h('option', { value: 'solde' }, 'Montant dû'), h('option', { value: 'nom' }, 'Nom du client'))),
+      vue === 'facture' && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
+        h('input', { type: 'checkbox', checked: !!s.crGroupe, onChange: e => this.setState({ crGroupe: e.target.checked }) }), 'Regrouper par client'),
       vue === 'client' && h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 } },
         h('input', { type: 'checkbox', checked: !!s.crTous, onChange: e => this.setState({ crTous: e.target.checked }) }), 'Afficher aussi les clients soldés'));
     const cartes = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 } },
@@ -1629,20 +1641,32 @@ class SonebApp extends React.Component {
       this.sCard('Retard 31–60 jours', f(D.T.b60), 'MRU · ' + pct(D.T.b60), '#E8710A'),
       this.sCard('Retard 61–90 jours', f(D.T.b90), 'MRU · ' + pct(D.T.b90), '#D9480F'),
       this.sCard('Plus de 90 jours', f(D.T.b120), 'MRU · ' + pct(D.T.b120), 'var(--danger)'));
+    const retardCls = j => j <= 0 ? '' : j <= 30 ? 'r1' : j <= 60 ? 'r2' : j <= 90 ? 'r3' : 'r4';
+    const colsFact = (avecClient) => [
+      ...(avecClient ? [{ l: 'Nom du client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.client.id }), title: r.client.nom }, r.client.nom) }] : []),
+      { l: 'N° facture', fn: r => h('b', null, r.ref) }, { l: 'Date facture', fn: r => this.fmtD(r.date) }, { l: 'Délai', r: true, fn: r => r.delai + ' j' },
+      { l: 'Échéance', fn: r => h('span', { className: 'cr-grey' }, this.fmtD(r.echeance)) }, { l: 'Montant total', r: true, fn: r => f(r.montant) },
+      { l: 'Versements', r: true, fn: r => { const pc = r.montant ? Math.min(100, Math.round(r.regle / r.montant * 100)) : 0; return h('div', { className: 'cr-vers', title: pc + ' % payé' }, h('span', null, f(r.regle)), h('i', null, h('b', { style: { width: pc + '%' } }))); } },
+      { l: 'Reste à payer', r: true, fn: r => h('span', { className: 'cr-grey ' + (r.statut === 'En attente de paiement' ? 'is-due' : r.statut === 'Payé' ? 'is-ok' : '') }, r.reste > 0.004 ? f(r.reste) : '0') },
+      { l: 'Jours de retard', r: true, fn: r => r.retard > 0 ? h('span', { className: 'cr-ret ' + retardCls(r.retard) }, r.retard + ' j') : '' },
+      { l: 'Statut', fn: r => h('span', { className: 'cr-st ' + stCls[r.statut], title: r.statut }, r.statut === 'En attente de paiement' ? 'En attente' : r.statut) },
+      { l: 'Mode de règlement', fn: r => r.modes.length ? r.modes.join(', ') : h('span', { style: { color: 'var(--muted)' } }, '—') }];
+    const groupes = [];
+    if (s.crGroupe) D.fact.forEach(r => { let g = groupes.find(x => x.c.id === r.client.id); if (!g) groupes.push(g = { c: r.client, L: [] }); g.L.push(r); });
+    const totaux = D.fact.length ? h('div', { className: 'cr-total' }, h('span', null, 'TOTAL (' + D.fact.length + ' facture' + (D.fact.length > 1 ? 's' : '') + ')'), h('span', null, 'Montant ', h('b', null, f(D.TF.montant))),
+      h('span', null, 'Versements ', h('b', null, f(D.TF.regle))), h('span', null, 'Reste à payer ', h('b', null, f(D.TF.reste))),
+      h('span', null, 'Dont en retard ', h('b', { style: { color: 'var(--danger)' } }, f(D.TF.retard) + ' MRU'), ' (' + D.TF.nRetard + ')')) : null;
     const parFacture = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
-      this.tbl([
-        { l: 'Client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.client.id }), title: 'Ouvrir le relevé' }, r.client.nom) },
-        { l: 'N° facture', fn: r => h('b', null, r.ref) }, { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Délai', r: true, fn: r => r.delai + ' j' },
-        { l: 'Échéance', fn: r => h('span', { className: 'cr-grey' }, this.fmtD(r.echeance)) }, { l: 'Montant', r: true, fn: r => f(r.montant) },
-        { l: 'Versements', r: true, fn: r => f(r.regle) },
-        { l: 'En retard', r: true, fn: r => h('span', { className: 'cr-grey' + (r.statut === 'En attente de paiement' ? ' is-due' : '') }, r.statut === 'En attente de paiement' ? f(r.reste) : r.statut === 'Non échue' ? h('span', { title: 'Pas encore échue' }, '(' + f(r.reste) + ')') : '0') },
-        { l: 'Retard (j)', r: true, fn: r => h('span', { className: 'cr-grey' }, r.retard > 0 ? String(r.retard) : '') },
-        { l: 'Statut', fn: r => h('span', { className: 'cr-st ' + stCls[r.statut], title: r.statut }, r.statut === 'En attente de paiement' ? 'En attente' : r.statut) },
-        { l: 'Mode', fn: r => r.modes.length ? r.modes.join(', ') : h('span', { style: { color: 'var(--muted)' } }, '—') }
-      ], D.fact.map((r, i) => ({ ...r, id: r.client.id + '-' + r.ref + '-' + i })), 'Aucune facture pour ce filtre.'),
-      D.fact.length ? h('div', { className: 'cr-total' }, h('span', null, 'TOTAL (' + D.fact.length + ' facture' + (D.fact.length > 1 ? 's' : '') + ')'), h('span', null, 'Montant ', h('b', null, f(D.TF.montant))),
-        h('span', null, 'Versements ', h('b', null, f(D.TF.regle))), h('span', null, 'Reste dû ', h('b', null, f(D.TF.reste))),
-        h('span', null, 'En retard ', h('b', { style: { color: 'var(--danger)' } }, f(D.TF.retard) + ' MRU'), ' (' + D.TF.nRetard + ')')) : null);
+      s.crGroupe
+        ? (groupes.length ? groupes.map(g => { const t = g.L.reduce((a, l) => ({ m: a.m + l.montant, v: a.v + l.regle, r: a.r + l.reste }), { m: 0, v: 0, r: 0 });
+            return h('section', { key: g.c.id, className: 'cr-grp' },
+              h('div', { className: 'cr-grp-h' }, h('b', null, g.c.nom), h('span', null, g.L.length + ' facture(s)'), h('span', null, 'Montant ', h('b', null, f(t.m))), h('span', null, 'Versements ', h('b', null, f(t.v))),
+                h('span', null, 'Reste à payer ', h('b', { style: { color: t.r > 0 ? 'var(--danger)' : 'var(--success)' } }, f(t.r))),
+                this.btn('🖨 État de compte', () => this.printFicheCreance(this.creancesClient(g.c, D.refISO), D.refISO), { background: 'var(--surface)', padding: '3px 10px' })),
+              this.tbl(colsFact(false), g.L.map((r, i) => ({ ...r, id: r.ref + '-' + i })), ''));
+          }) : h('div', { className: 'empty' }, 'Aucune facture pour ce filtre.'))
+        : this.tbl(colsFact(true), D.fact.map((r, i) => ({ ...r, id: r.client.id + '-' + r.ref + '-' + i })), 'Aucune facture pour ce filtre.'),
+      totaux);
     const parClient = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
       this.tbl([
         { l: 'Client', fn: r => h('button', { className: 'db-top-n', onClick: () => this.setState({ module: 'releveCli', selClientId: r.c.id }), title: 'Ouvrir le relevé' }, r.c.nom) },
@@ -1662,28 +1686,36 @@ class SonebApp extends React.Component {
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
         h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Affichage' }, onglet('facture', 'Par facture'), onglet('client', 'Par client')),
         filtres, cartes, vue === 'facture' ? parFacture : parClient,
-        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours après la date de facture (ou le délai inscrit sur la fiche du client). Les versements (règlements et avoirs) sont imputés sur les factures les plus anciennes ; le mode de règlement est celui des versements imputés.')));
+        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours après la date de facture, sauf si un autre délai est inscrit sur la fiche du client (Clients → modifier). Les versements (règlements et avoirs) sont imputés sur les factures les plus anciennes ; le mode de règlement est celui des versements imputés.')));
   }
 
   printSuiviFactures(D) {
-    const f = n => this.fmt(Math.round(n));
+    const f = n => this.fmt(Math.round(n)), T = D.TF, grp = !!this.state.crGroupe;
     const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000;margin-bottom:24px}'
       + 'table{width:100%;border-collapse:collapse}th{background:#000;color:#fff;font-weight:400;padding:5px 5px;border:1px solid #fff;text-align:center;line-height:1.2}td{border:1px solid #d6d6d6;padding:3px 5px;white-space:nowrap}td.r{text-align:right}td.c{text-align:center}td.g{background:#c0c0c0}'
-      + 'td.att{background:#ed7d31}td.pay{background:#4ead34}td.nec{background:#9dc3e6}tfoot td{font-weight:700;background:#f2f2f2;border-top:2px solid #000}@media print{body{margin-bottom:0}@page{size:A4 landscape;margin:8mm}tr{page-break-inside:avoid}}';
+      + 'td.att{background:#ed7d31}td.pay{background:#4ead34}td.nec{background:#9dc3e6}td.due{background:#c0c0c0;color:#b00000;font-weight:700}tr.st td{background:#ececec;font-weight:700;border-top:1.5px solid #000}tr.gh td{background:#fff;font-weight:700;font-size:13.5px;border:0;padding:9px 2px 3px}'
+      + 'tfoot td{font-weight:700;background:#f2f2f2;border-top:2px solid #000}.sum{display:flex;gap:8px;margin:0 0 8px}.sum div{flex:1;border:1px solid #d6d6d6;border-top:3px solid #000;padding:4px 9px}.sum span{display:block;font-size:13px;color:#555}.sum b{font-size:15px}'
+      + '@media print{body{margin-bottom:0}@page{size:A4 landscape;margin:8mm}tr{page-break-inside:avoid}}';
     const cls = { 'Payé': 'pay', 'En attente de paiement': 'att', 'Non échue': 'nec' };
-    const lignes = D.fact.map(l => '<tr><td>' + l.client.nom + '</td><td>' + l.ref + '</td><td class="c">' + this.fmtD(l.date) + '</td><td class="c">' + l.delai + '</td><td class="c g">' + this.fmtD(l.echeance) + '</td><td class="r">' + f(l.montant) + '</td><td class="r">' + f(l.regle) + '</td><td class="r g">' + (l.statut === 'En attente de paiement' ? f(l.reste) : '0') + '</td><td class="r g">' + (l.retard > 0 ? l.retard : '') + '</td><td class="' + cls[l.statut] + '">' + l.statut + '</td><td>' + (l.modes.join(', ') || '') + '</td></tr>').join('');
-    const T = D.TF;
+    const ligne = l => '<tr>' + (grp ? '' : '<td>' + l.client.nom + '</td>') + '<td>' + l.ref + '</td><td class="c">' + this.fmtD(l.date) + '</td><td class="c">' + l.delai + '</td><td class="c g">' + this.fmtD(l.echeance) + '</td><td class="r">' + f(l.montant) + '</td><td class="r">' + f(l.regle) + '</td><td class="r ' + (l.statut === 'En attente de paiement' ? 'due' : 'g') + '">' + (l.reste > 0.004 ? f(l.reste) : '0') + '</td><td class="r g">' + (l.retard > 0 ? l.retard : '') + '</td><td class="' + cls[l.statut] + '">' + l.statut + '</td><td>' + (l.modes.join(', ') || '') + '</td></tr>';
+    let corps;
+    if (grp) {
+      const G = []; D.fact.forEach(l => { let g = G.find(x => x.c.id === l.client.id); if (!g) G.push(g = { c: l.client, L: [] }); g.L.push(l); });
+      corps = G.map(g => { const t = g.L.reduce((a, l) => ({ m: a.m + l.montant, v: a.v + l.regle, r: a.r + l.reste }), { m: 0, v: 0, r: 0 });
+        return '<tr class="gh"><td colspan="10">' + g.c.nom + '</td></tr>' + g.L.map(ligne).join('') + '<tr class="st"><td colspan="4">Sous-total ' + g.c.nom + ' (' + g.L.length + ')</td><td class="r">' + f(t.m) + '</td><td class="r">' + f(t.v) + '</td><td class="r">' + f(t.r) + '</td><td colspan="3"></td></tr>'; }).join('');
+    } else corps = D.fact.map(ligne).join('');
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Suivi des créances clients – ' + this.fmtD(D.refISO) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
       + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:19px;font-weight:700">SUIVI DES CRÉANCES CLIENTS</div><div style="color:#444">Situation au <b>' + this.fmtD(D.refISO) + '</b> &nbsp;·&nbsp; ' + D.fact.length + ' facture(s)</div></div>'
-      + '<table><thead><tr><th>Nom du client</th><th>N° facture</th><th>Date de<br>facture</th><th>Délai en<br>jours</th><th>Date<br>échéance</th><th>Montant<br>Total</th><th>Versements<br>effectués par le<br>client</th><th>Somme en<br>retard de<br>paiement</th><th>Nombre de<br>jours de<br>retard</th><th>Statut</th><th>Mode de<br>règlement</th></tr></thead>'
-      + '<tbody>' + lignes + '</tbody><tfoot><tr><td colspan="5">TOTAL</td><td class="r">' + f(T.montant) + '</td><td class="r">' + f(T.regle) + '</td><td class="r">' + f(T.retard) + '</td><td colspan="3">Reste dû total : ' + f(T.reste) + ' MRU</td></tr></tfoot></table>'
-      + '<div style="margin-top:6px;font-size:13px;color:#444">Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours (ou délai du client). Versements imputés sur les factures les plus anciennes. Montants en MRU.</div></div></body></html>';
+      + '<div class="sum"><div><span>Montant total</span><b>' + f(T.montant) + '</b></div><div><span>Versements</span><b>' + f(T.regle) + '</b></div><div style="border-top-color:#ed7d31"><span>Reste à payer</span><b>' + f(T.reste) + '</b></div><div style="border-top-color:#b00000"><span>Dont en retard (' + T.nRetard + ')</span><b style="color:#b00000">' + f(T.retard) + '</b></div></div>'
+      + '<table><thead><tr>' + (grp ? '' : '<th>Nom du client</th>') + '<th>N° facture</th><th>Date de<br>facture</th><th>Délai en<br>jours</th><th>Date<br>échéance</th><th>Montant<br>Total</th><th>Versements<br>effectués par le<br>client</th><th>Reste à<br>payer</th><th>Nombre de<br>jours de<br>retard</th><th>Statut</th><th>Mode de<br>règlement</th></tr></thead>'
+      + '<tbody>' + corps + '</tbody><tfoot><tr><td colspan="' + (grp ? 4 : 5) + '">TOTAL GÉNÉRAL</td><td class="r">' + f(T.montant) + '</td><td class="r">' + f(T.regle) + '</td><td class="r">' + f(T.reste) + '</td><td colspan="3">Dont en retard : ' + f(T.retard) + ' MRU</td></tr></tfoot></table>'
+      + '<div style="margin-top:6px;font-size:13px;color:#444">Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours, ou délai propre au client. Versements imputés sur les factures les plus anciennes. Montants en MRU.</div></div></body></html>';
     this.openPrintWindow(html);
   }
 
   exportSuiviFacturesExcel(D) {
-    const headers = ['Nom du client', 'N° facture', 'Date de facture', 'Délai en jours', 'Date échéance', 'Montant total', 'Versements effectués', 'Somme en retard de paiement', 'Nombre de jours de retard', 'Statut', 'Mode de règlement'];
-    const rows = D.fact.map(l => [l.client.nom, l.ref, this.fmtD(l.date), l.delai, this.fmtD(l.echeance), l.montant, l.regle, l.statut === 'En attente de paiement' ? l.reste : 0, l.retard || '', l.statut, l.modes.join(', ')]);
+    const headers = ['Nom du client', 'N° facture', 'Date de facture', 'Délai en jours', 'Date échéance', 'Montant total', 'Versements effectués', 'Reste à payer', 'Nombre de jours de retard', 'Statut', 'Mode de règlement'];
+    const rows = D.fact.map(l => [l.client.nom, l.ref, this.fmtD(l.date), l.delai, this.fmtD(l.echeance), l.montant, l.regle, l.reste, l.retard || '', l.statut, l.modes.join(', ')]);
     this.exportCSV(headers, rows, 'Suivi_creances_factures_' + D.refISO);
   }
 
@@ -3539,6 +3571,7 @@ class SonebApp extends React.Component {
           FLD('Adresse',INP('adresse')),
           R2(FLD('Ville',INP('ville',{ph:'Nouakchott'})),FLD('Pays',INP('pays',{ph:'Mauritanie'}))),
           R2(FLD('NIF',INP('nif')),FLD('RC',INP('rc'))),
+          isC&&FLD('Délai de paiement (jours)',INP('delaiPaiement',{t:'number',ph:'30 jours si vide'})),
           FLD('Notes',TA('notes'))
         ),
         isC?()=>this.saveClient():()=>this.saveFourn()
