@@ -432,6 +432,7 @@ textarea.inp{min-height:64px;resize:vertical}
 .dep-tbl tfoot tr.dep-tot td{background:#E6EDF8;font-weight:800;border-top:2px solid var(--brand)}
 .dep-villes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .dep-ville{padding:3px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hover{border-color:var(--primary);color:var(--primary)}
 
 </style>
 </head>
@@ -1703,11 +1704,30 @@ class SonebApp extends React.Component {
 
   villeDefaut() { return (this.state.clients || []).some(c => String(c.ville || '').trim() && !this.estNkc(c.ville)) ? '__int' : ''; }
 
+  get VILLES() { return ['Nouakchott', 'Nouadhibou', 'Zouerate', 'F\'Dérik', 'Bir Moghrein', 'Atar', 'Chinguetti', 'Ouadane', 'Akjoujt', 'Kiffa', 'Guerou', 'Boumdeid', 'Kaédi', 'Maghama', 'M\'Bout', 'Rosso', 'Boutilimit', 'Mederdra', 'R\'Kiz', 'Aleg', 'Boghé', 'Bababé', 'Magta-Lahjar', 'Sélibaby', 'Ould Yengé', 'Gouraye', 'Aïoun', 'Tintane', 'Kobeni', 'Néma', 'Timbédra', 'Adel Bagrou', 'Bassikounou', 'Oualata', 'Tidjikja', 'Tichitt', 'Moudjeria']; }
+
+  villeNom(v) { const t = String(v || '').trim(); return this.VILLES.find(x => this.normVille(x) === this.normVille(t)) || t; }
+
+  normVille(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/gi, '').toLowerCase(); }
+
+  champVille() {
+    const h = React.createElement, f = this.state.form || {}, v = String(f.ville || ''), L = this.VILLES;
+    const connue = L.find(x => this.normVille(x) === this.normVille(v));
+    const libre = this.state.villeLibre || (v && !connue);
+    return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+      h('select', { className: 'inp', 'aria-label': 'Ville', value: libre ? '__autre' : (connue || ''),
+        onChange: e => { const x = e.target.value; if (x === '__autre') this.setState({ villeLibre: true, form: { ...this.state.form, ville: connue ? '' : v } }); else this.setState({ villeLibre: false, form: { ...this.state.form, ville: x } }); } },
+        h('option', { value: '' }, '— Choisir la ville —'), ...L.map(x => h('option', { key: x, value: x }, x)), h('option', { value: '__autre' }, 'Autre ville (saisir)…')),
+      libre && h('input', { className: 'inp', 'aria-label': 'Autre ville', placeholder: 'Nom de la ville', value: v, onChange: e => this.uf('ville', e.target.value) }));
+  }
+
   filtreVille() {
     const h = React.createElement, s = this.state, v = s.crVille ?? this.villeDefaut();
-    const villes = [...new Set((s.clients || []).map(c => String(c.ville || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const autres = [...new Set((s.clients || []).map(c => String(c.ville || '').trim()).filter(x => x && !this.VILLES.some(y => this.normVille(y) === this.normVille(x))))].sort((a, b) => a.localeCompare(b));
+    const nb = {}; (s.clients || []).forEach(c => { const k = this.normVille(c.ville); if (k) nb[k] = (nb[k] || 0) + 1; });
+    const opt = x => h('option', { key: x, value: x }, x + (nb[this.normVille(x)] ? ' (' + nb[this.normVille(x)] + ' client' + (nb[this.normVille(x)] > 1 ? 's' : '') + ')' : ''));
     return h('label', { className: 'db-f' }, h('span', null, 'Ville'), h('select', { className: 'inp', value: v, onChange: e => this.setState({ crVille: e.target.value }), style: { width: 'auto' } },
-      h('option', { value: '__int' }, 'Intérieur (hors Nouakchott)'), h('option', { value: '' }, 'Toutes les villes'), ...villes.map(x => h('option', { key: x, value: x }, x))));
+      h('option', { value: '__int' }, 'Intérieur (hors Nouakchott)'), h('option', { value: '' }, 'Toutes les villes'), ...this.VILLES.map(opt), ...autres.map(opt)));
   }
 
   volumeL(p) {
@@ -1719,7 +1739,7 @@ class SonebApp extends React.Component {
 
   depotsData(D) {
     const s = this.state, v = s.crVille ?? this.villeDefaut(), n = x => parseFloat(x) || 0;
-    const okV = c => v === '' ? true : v === '__int' ? (String(c.ville || '').trim() && !this.estNkc(c.ville)) : String(c.ville || '').trim() === v;
+    const okV = c => v === '' ? true : v === '__int' ? (String(c.ville || '').trim() && !this.estNkc(c.ville)) : this.normVille(c.ville) === this.normVille(v);
     const lignes = D.fact.filter(l => okV(l.client));
     const ids = new Set(); lignes.forEach(l => (l.lignes || []).forEach(x => { if (x.produitId && this.gp(x.produitId)) ids.add(x.produitId); }));
     const formats = [...ids].map(id => this.gp(id)).sort((a, b) => this.volumeL(b) - this.volumeL(a));
@@ -1732,7 +1752,9 @@ class SonebApp extends React.Component {
     const G = []; rows.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(r => { let g = G.find(x => x.c.id === r.client.id); if (!g) G.push(g = { c: r.client, L: [] }); g.L.push(r); });
     const tot = L => { const t = { q: {}, qa: 0, montant: 0, avance: 0, reste: 0 }; L.forEach(r => { formats.forEach(p => t.q[p.id] = (t.q[p.id] || 0) + (r.q[p.id] || 0)); t.qa += r.qa; t.montant += r.montant; t.avance += r.regle; t.reste += r.reste; }); return t; };
     G.forEach(g => g.t = tot(g.L));
-    const parVille = {}; rows.forEach(r => { const k = String(r.client.ville || '').trim() || 'Sans ville'; parVille[k] = (parVille[k] || 0) + r.reste; });
+    const rangV = c => { const i = this.VILLES.findIndex(x => this.normVille(x) === this.normVille(c.ville)); return i < 0 ? 999 : i; };
+    G.sort((a, b) => rangV(a.c) - rangV(b.c) || this.villeNom(a.c.ville).localeCompare(this.villeNom(b.c.ville)) || String(a.c.nom).localeCompare(String(b.c.nom)));
+    const parVille = {}; rows.forEach(r => { const k = this.villeNom(r.client.ville) || 'Sans ville'; parVille[k] = (parVille[k] || 0) + r.reste; });
     return { refISO: D.refISO, ville: v, formats, autres, G, T: tot(rows), n: rows.length, parVille };
   }
 
@@ -1741,7 +1763,7 @@ class SonebApp extends React.Component {
     const nb = F.length + (X.autres ? 1 : 0);
     const qte = (q, id) => q[id] ? this.fmt(q[id]) : '';
     const ligne = (r, first) => h('tr', { key: r.client.id + r.ref + r.date },
-      h('td', null, this.fmtD(r.date)), h('td', null, first ? (r.client.ville || '—') : ''), h('td', null, first ? h('b', null, r.client.nom) : ''), h('td', null, r.ref),
+      h('td', null, this.fmtD(r.date)), h('td', null, first ? (this.villeNom(r.client.ville) || '—') : ''), h('td', null, first ? h('b', null, r.client.nom) : ''), h('td', null, r.ref),
       ...F.map(p => h('td', { key: 'p' + p.id, className: 'r dep-pu' }, r.pu[p.id] != null ? this.fmt(r.pu[p.id]) : '')), X.autres && h('td', { className: 'r dep-pu' }, ''),
       ...F.map(p => h('td', { key: 'q' + p.id, className: 'r dep-q' }, qte(r.q, p.id))), X.autres && h('td', { className: 'r dep-q' }, r.qa ? this.fmt(r.qa) : ''),
       h('td', { className: 'r' }, f(r.montant)), h('td', { className: 'r' }, r.regle ? f(r.regle) : ''),
@@ -1756,7 +1778,7 @@ class SonebApp extends React.Component {
         this.sCard('Montant', f(X.T.montant), 'MRU', '#5B6B85'),
         this.sCard('Avances reçues', f(X.T.avance), 'MRU · ' + (X.T.montant ? Math.round(X.T.avance / X.T.montant * 100) : 0) + ' %', 'var(--success)'),
         this.sCard('Restant dû', f(X.T.reste), 'MRU · ' + X.G.filter(g => g.t.reste > 0.004).length + ' client(s)', 'var(--danger)')),
-      Object.keys(X.parVille).length > 1 && h('div', { className: 'dep-villes' }, h('span', null, 'Restant par ville :'), ...Object.entries(X.parVille).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('span', { key: k, className: 'dep-ville' }, k, ' ', h('b', null, f(v))))),
+      Object.keys(X.parVille).length > 1 && h('div', { className: 'dep-villes' }, h('span', null, 'Restant par ville :'), ...Object.entries(X.parVille).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('button', { key: k, type: 'button', className: 'dep-ville', title: 'Afficher seulement ' + k, onClick: () => this.setState({ crVille: k === 'Sans ville' ? '' : k }) }, k, ' ', h('b', null, f(v))))),
       X.n ? h('div', { className: 'tbl-wrap' }, h('table', { className: 'tbl dep-tbl' },
         h('thead', null,
           h('tr', null, h('th', { rowSpan: 2 }, 'Date'), h('th', { rowSpan: 2 }, 'Ville'), h('th', { rowSpan: 2 }, 'Client'), h('th', { rowSpan: 2 }, 'N° facture'),
@@ -1775,7 +1797,7 @@ class SonebApp extends React.Component {
       + 'table{width:100%;border-collapse:collapse}th{font-weight:700;padding:4px 5px;border:1px solid #000;text-align:center;background:#f2f2f2;white-space:nowrap}td{border:1px solid #000;padding:2px 5px;white-space:nowrap}td.r{text-align:right}td.c{text-align:center}'
       + 'tr.st td{background:#eef2f7;font-weight:700}tfoot td{font-weight:700;background:#dfe6f0;border-top:2px solid #000}.neg{color:#b00000;font-weight:700}@media print{body{margin-bottom:0}@page{size:A4 landscape;margin:8mm}tr{page-break-inside:avoid}}';
     const lib = X.ville === '__int' ? 'CLIENTS SONEB À L\'INTÉRIEUR' : X.ville ? 'CLIENTS SONEB – ' + X.ville.toUpperCase() : 'CLIENTS SONEB';
-    const row = (r, first) => '<tr><td class="c">' + this.fmtD(r.date) + '</td><td class="c">' + (first ? (r.client.ville || '') : '') + '</td><td class="c">' + (first ? r.client.nom : '') + '</td><td class="c">' + r.ref + '</td>'
+    const row = (r, first) => '<tr><td class="c">' + this.fmtD(r.date) + '</td><td class="c">' + (first ? this.villeNom(r.client.ville) : '') + '</td><td class="c">' + (first ? r.client.nom : '') + '</td><td class="c">' + r.ref + '</td>'
       + F.map(p => '<td class="c">' + (r.pu[p.id] != null ? this.fmt(r.pu[p.id]) : '') + '</td>').join('') + (X.autres ? '<td></td>' : '')
       + F.map(p => '<td class="c">' + (r.q[p.id] ? this.fmt(r.q[p.id]) : '') + '</td>').join('') + (X.autres ? '<td class="c">' + (r.qa ? this.fmt(r.qa) : '') + '</td>' : '')
       + '<td class="r">' + f(r.montant) + '</td><td class="r">' + (r.regle ? f(r.regle) : '') + '</td><td class="r' + (r.reste > 0.004 ? ' neg' : '') + '">' + (r.reste > 0.004 ? f(r.reste) : 'Soldé') + '</td></tr>';
@@ -1797,7 +1819,7 @@ class SonebApp extends React.Component {
     const F = X.formats, cp = p => this.courtProduit(p);
     const headers = ['Date', 'Ville', 'Client', 'N° facture', ...F.map(p => 'Prix ' + cp(p)), ...(X.autres ? ['Prix autre'] : []), ...F.map(p => 'Qté ' + cp(p)), ...(X.autres ? ['Qté autre'] : []), 'Montant', 'Avance', 'Restant dû'];
     const rows = [];
-    X.G.forEach(g => g.L.forEach(r => rows.push([this.fmtD(r.date), r.client.ville || '', r.client.nom, r.ref, ...F.map(p => r.pu[p.id] ?? ''), ...(X.autres ? [''] : []), ...F.map(p => r.q[p.id] || ''), ...(X.autres ? [r.qa || ''] : []), r.montant, r.regle, r.reste])));
+    X.G.forEach(g => g.L.forEach(r => rows.push([this.fmtD(r.date), this.villeNom(r.client.ville), r.client.nom, r.ref, ...F.map(p => r.pu[p.id] ?? ''), ...(X.autres ? [''] : []), ...F.map(p => r.q[p.id] || ''), ...(X.autres ? [r.qa || ''] : []), r.montant, r.regle, r.reste])));
     rows.push(['TOTAL', '', '', '', ...F.map(() => ''), ...(X.autres ? [''] : []), ...F.map(p => X.T.q[p.id] || ''), ...(X.autres ? [X.T.qa || ''] : []), X.T.montant, X.T.avance, X.T.reste]);
     this.exportCSV(headers, rows, 'Eau_deposee_' + X.refISO);
   }
@@ -1901,6 +1923,8 @@ class SonebApp extends React.Component {
     const m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
     return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
   }
+
+  openFrm(type, data) { this.setState({ villeLibre: false, modal: { type }, form: { date: this.today(), ...data }, editId: data.id || null, formLignes: [] }); }
 
   cSolde(cId) {
     const cl = this.gc(cId);
@@ -3689,7 +3713,7 @@ class SonebApp extends React.Component {
           R2(FLD('Nom / Raison Sociale *',INP('nom')),FLD('Code',INP('code',{ph:isC?'CLI-001':'FRN-001'}))),
           R2(FLD('Téléphone',INP('telephone')),FLD('Email',INP('email'))),
           FLD('Adresse',INP('adresse')),
-          R2(FLD('Ville',INP('ville',{ph:'Nouakchott'})),FLD('Pays',INP('pays',{ph:'Mauritanie'}))),
+          R2(FLD('Ville',this.champVille()),FLD('Pays',INP('pays',{ph:'Mauritanie'}))),
           R2(FLD('NIF',INP('nif')),FLD('RC',INP('rc'))),
           isC&&FLD('Délai de paiement (jours)',INP('delaiPaiement',{t:'number',ph:'30 jours si vide'})),
           FLD('Notes',TA('notes'))
