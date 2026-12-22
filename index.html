@@ -2891,6 +2891,106 @@ class SonebApp extends React.Component {
     return h('div', { style: { flex: 1, overflow: 'auto' } }, ...React.Children.toArray(base.props.children), extra);
   }
 
+  // ── Mise en page des devis, factures, avoirs et bons de livraison ──
+  docCss() {
+    return '*{box-sizing:border-box;margin:0;padding:0;}'
+      + 'html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+      + 'body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#0f172a;margin-bottom:150px;}'
+      + '.pg{padding:12px 26px 0;}'
+      + '.top{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;margin-bottom:14px;}'
+      + '.who{flex:1;min-width:0;border:1px solid #c9d3e0;border-radius:6px;overflow:hidden;margin-top:26px;}'
+      + '.who-h{background:#1e3a5f;color:#fff;font-size:13px;font-weight:700;padding:5px 12px;}'
+      + '.who-b{padding:9px 12px;line-height:1.55;font-size:13px;}.who-b .nm{font-size:16px;font-weight:800;line-height:1.3;}'
+      + '.who-b .mu{color:#475569;}'
+      + '.ttl{text-align:right;flex-shrink:0;}.ttl .lieu{font-size:13px;color:#475569;margin-bottom:6px;}'
+      + '.inf{display:flex;flex-wrap:wrap;border:1px solid #c9d3e0;border-radius:6px;margin-bottom:12px;overflow:hidden;}'
+      + '.inf>div{flex:1 1 0;min-width:150px;padding:6px 12px;border-right:1px solid #c9d3e0;}.inf>div:last-child{border-right:0;}'
+      + '.inf .k{font-size:13px;color:#475569;}.inf .v{font-size:14px;font-weight:700;margin-top:1px;}'
+      + 'table.lg{width:100%;border-collapse:collapse;}'
+      + 'table.lg th{background:#1e3a5f;color:#fff;font-size:13px;font-weight:700;padding:8px 10px;text-align:left;border:1px solid #1e3a5f;}'
+      + 'table.lg td{padding:8px 10px;border:1px solid #d5dde8;font-size:13px;vertical-align:middle;}'
+      + 'table.lg tbody tr:nth-child(even) td{background:#f3f6fa;}'
+      + 'table.lg .r{text-align:right;}table.lg .c{text-align:center;}table.lg td.vide{height:30px;}'
+      + 'table.lg .nb{white-space:nowrap;font-variant-numeric:tabular-nums;}'
+      + '.bas{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;margin-top:12px;page-break-inside:avoid;break-inside:avoid;}'
+      + '.som{flex:1;min-width:0;border-left:4px solid #1e3a5f;background:#f3f6fa;padding:9px 14px;font-size:13px;line-height:1.6;}'
+      + '.som strong{font-size:14px;}'
+      + '.tot{width:300px;flex-shrink:0;border:2px solid #1e3a5f;border-radius:6px;overflow:hidden;}'
+      + '.tot .l{display:flex;justify-content:space-between;align-items:baseline;padding:7px 14px;}'
+      + '.tot .l.g{background:#1e3a5f;color:#fff;}.tot .l.g span:first-child{font-size:14px;font-weight:700;}'
+      + '.tot .l.g span:last-child{font-size:20px;font-weight:800;white-space:nowrap;}'
+      + '.sig{margin-top:26px;display:flex;justify-content:space-between;align-items:flex-start;page-break-inside:avoid;break-inside:avoid;}'
+      + '@media print{body{margin-bottom:150px;}}';
+  }
+  docEsc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  docPartie(lib, c) {
+    const e = v => this.docEsc(v), lieu = [c.adresse, c.ville].filter(x => String(x || '').trim()).join(', ');
+    const ids = [c.nif ? 'NIF : ' + e(c.nif) : '', c.rc ? 'RC : ' + e(c.rc) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
+    return '<div class="who"><div class="who-h">' + lib + '</div><div class="who-b">'
+      + '<div class="nm">' + e(c.nom || '—') + '</div>'
+      + (lieu ? '<div>' + e(lieu) + '</div>' : '')
+      + (c.telephone ? '<div class="mu">Tél : ' + e(c.telephone) + '</div>' : '')
+      + (ids ? '<div class="mu">' + ids + '</div>' : '')
+      + '</div></div>';
+  }
+  docInfos(L) {
+    L = L.filter(x => x && String(x[1] == null ? '' : x[1]).trim());
+    return L.length ? '<div class="inf">' + L.map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + this.docEsc(v) + '</div></div>').join('') + '</div>' : '';
+  }
+  docPrint(type, doc) {
+    const achat = type === 'ff' || type === 'bc', e = v => this.docEsc(v);
+    const tiers = achat ? (this.gf(doc.fournisseurId) || {}) : (this.gc(doc.clientId) || {});
+    const labels = { facture: 'FACTURE', devis: 'DEVIS', avoir: 'FACTURE AVOIR', ff: 'FACTURE FOURNISSEUR', bc: 'BON DE COMMANDE' };
+    const titre = labels[type] || String(type).toUpperCase();
+    const haut = type === 'ff' && doc.bcRef ? (/^BC/i.test(doc.bcRef) ? doc.bcRef : 'BC ' + doc.bcRef) : '';
+    const liv = String(doc.dateLivraison || '').trim(), livTxt = /^\d{4}-\d{2}-\d{2}$/.test(liv) ? this.fmtD(liv) : liv;
+    const facLiee = type === 'avoir' && doc.factureId ? ((this.state.ventes || []).find(v => v.id === doc.factureId) || {}).numero : '';
+    const infos = this.docInfos([
+      ['Objet', doc.objet],
+      type === 'facture' && ['Date de livraison', livTxt],
+      type === 'avoir' && ['Sur la facture N°', facLiee],
+      type === 'ff' && ['Facture du fournisseur N°', doc.refFournisseur],
+      type === 'bc' && ['Livraison souhaitée le', liv ? this.fmtD(liv) : ''],
+      type === 'bc' && ['Lieu de livraison', doc.lieuLivraison]]);
+    const L = doc.lignes || [];
+    const lignes = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td>'
+      + '<td class="r nb">' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</td><td class="r nb">' + this.fmt(l.pu) + '</td><td class="r nb"><strong>' + this.fmt(l.pt) + '</strong></td></tr>').join('');
+    const vides = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td><td></td><td></td></tr>').join('');
+    const quoi = type === 'facture' || type === 'ff' ? 'la présente facture' : type === 'devis' ? 'le présent devis' : type === 'avoir' ? 'le présent avoir' : 'la présente commande';
+    return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + titre + ' ' + e(doc.numero) + '</title><style>' + this.docCss() + '</style></head><body>'
+      + this.sonebHdr()
+      + '<div class="pg">'
+      + '<div class="top">' + this.docPartie(achat ? 'Fournisseur' : 'Client', tiers)
+      + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc(titre, achat ? { ...doc, poNum: '' } : doc, haut) + '</div></div>'
+      + infos
+      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:80px;">Qté</th><th class="r" style="width:108px;">P.U MRU</th><th class="r" style="width:124px;">P.T MRU</th></tr></thead>'
+      + '<tbody>' + lignes + vides + '</tbody></table>'
+      + '<div class="bas"><div class="som">Arrêté' + (type === 'facture' || type === 'ff' || type === 'bc' ? 'e' : '') + ' ' + quoi + ' à la somme de :<br><strong>' + this.lettres(doc.totalHT || 0) + '</strong></div>'
+      + '<div class="tot"><div class="l g"><span>TOTAL HT</span><span>' + this.fmt(doc.totalHT) + ' MRU</span></div></div></div>'
+      + (type === 'ff' ? '' : '<div class="sig" style="justify-content:flex-end;">' + this.cachetBloc() + '</div>')
+      + '</div>' + this.sonebFtr() + '</body></html>';
+  }
+  blPrint(doc) {
+    const e = v => this.docEsc(v), c = this.gc(doc.clientId) || {}, L = doc.lignes || [];
+    const totQ = L.reduce((s, l) => s + (parseFloat(l.qte) || 0), 0);
+    const mags = this.magasins ? this.magasins() : [];
+    const infos = this.docInfos([['Objet', doc.objet], mags.length > 1 && ['Magasin de sortie', this.magNom(doc.magasinId)]]);
+    const lignes = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="r nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td></tr>').join('');
+    const vides = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td></tr>').join('');
+    return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>BON LIVRAISON N° ' + e(doc.numero) + '</title><style>' + this.docCss() + '</style></head><body>'
+      + this.sonebHdr()
+      + '<div class="pg">'
+      + '<div class="top">' + this.docPartie('Client', c)
+      + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc('BON LIVRAISON', { ...doc, poNum: this.poDuBL(doc) }) + '</div></div>'
+      + infos
+      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:150px;">Quantité livrée</th></tr></thead>'
+      + '<tbody>' + lignes + vides + '</tbody></table>'
+      + '<div class="bas"><div class="som">Arrêtée la livraison à la quantité ci-dessus.</div>'
+      + '<div class="tot"><div class="l g"><span>TOTAL QUANTITÉ</span><span>' + totQ.toLocaleString('fr-FR') + '</span></div></div></div>'
+      + '<div class="sig"><div style="width:250px;text-align:center;font-size:15px;font-weight:700;padding-top:6px;">Client</div>' + this.cachetBloc() + '</div>'
+      + '</div>' + this.sonebFtr() + '</body></html>';
+  }
+
   sonebFtr() {
     return '<div style="position:fixed;bottom:0;left:0;right:0;background:white;">'
       + '<img src="' + (this.state.pied || window.SONEB_ASSETS.pied) + '" alt="RC : 103519/GU/24528 – NIF n° : 00653857 – Tél : 37 16 18 99 – 48 54 65 75 – Email : soneb@gmail.com – Siège : Nouakchott – Route d\'Akjoujt" style="display:block;width:100%;height:auto;">'
@@ -4097,6 +4197,7 @@ class SonebApp extends React.Component {
   }
 
   buildDocHtml(type, doc) {
+    if (!window.SONEB_ANCIEN_FORMAT) return this.docPrint(type, doc);
     const achat=type==='ff'||type==='bc';const client=achat?(this.gf(doc.fournisseurId)||{}):(this.gc(doc.clientId)||{});
     const labels={facture:'FACTURE',devis:'DEVIS',bl:'BON LIVRAISON',avoir:'FACTURE AVOIR',ff:'FACTURE FOURNISSEUR',bc:'BON DE COMMANDE'};
     const typeFr=labels[type]||type.toUpperCase();
@@ -4169,6 +4270,7 @@ class SonebApp extends React.Component {
   }
 
   buildBLHtml(doc) {
+    if (!window.SONEB_ANCIEN_FORMAT) return this.blPrint(doc);
     const client=this.gc(doc.clientId)||{};
     const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:150px;}.dtbox{background:#c8c8c8;padding:5px 20px;display:inline-block;}.dtxt{font-size:24px;font-weight:900;letter-spacing:1px;color:#0a0a0a;}table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:#f8fafc;padding:8px 10px;font-size:13px;font-weight:700;color:#0f172a;letter-spacing:0.02em;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:8px 10px;border:1px solid #e2e8f0;vertical-align:middle;}.sig{margin-top:34px;display:flex;justify-content:space-between;align-items:flex-start;page-break-inside:avoid;break-inside:avoid;}.sb{border-top:1px solid #94a3b8;width:200px;text-align:center;padding-top:6px;font-size:13px;color:#475569;font-style:italic;font-weight:700;}@media print{body{margin-bottom:150px;}}';
     const lignes=(doc.lignes||[]).map(l=>'<tr><td>'+this.fmtD(doc.date)+'</td><td class="r">'+(l.qte||0).toLocaleString('fr-FR')+'</td><td>'+(l.designation||'')+'</td></tr>').join('');
