@@ -1741,18 +1741,30 @@ class SonebApp extends React.Component {
     const exo = s.exercice || new Date().getFullYear();
     const refISO = s.crRef || (exo < new Date().getFullYear() ? exo + '-12-31' : today);
     const q = String(s.crSearch || '').toLowerCase().trim();
-    let rows = (s.clients || []).map(c => this.creancesClient(c, refISO)).filter(r => !q || [r.c.nom, r.c.code].some(v => String(v || '').toLowerCase().includes(q)));
+    const cl = s.crClient || '', clients = (s.clients || []).filter(c => !cl || c.id === cl);
+    let rows = clients.map(c => this.creancesClient(c, refISO)).filter(r => !q || [r.c.nom, r.c.code].some(v => String(v || '').toLowerCase().includes(q)));
     if (!s.crTous) rows = rows.filter(r => r.solde > 0.004);
     const tri = s.crTri || 'solde';
     rows.sort((a, b) => tri === 'nom' ? String(a.c.nom).localeCompare(String(b.c.nom)) : tri === 'age' ? b.plusAncien - a.plusAncien : b.solde - a.solde);
     const T = rows.reduce((t, r) => { ['facture', 'regle', 'avoirs', 'solde', 'b0', 'b30', 'b60', 'b90', 'b120'].forEach(k => t[k] += r[k]); return t; }, { facture: 0, regle: 0, avoirs: 0, solde: 0, b0: 0, b30: 0, b60: 0, b90: 0, b120: 0 });
     const fq = String(s.crSearch || '').toLowerCase().trim(), st = s.crStatut || 'nonpayees';
-    let fact = (s.clients || []).flatMap(c => this.creancesClient(c, refISO).toutes)
+    let fact = clients.flatMap(c => this.creancesClient(c, refISO).toutes)
       .filter(l => !fq || [l.client.nom, l.client.code, l.ref, l.objet].some(v => String(v || '').toLowerCase().includes(fq)))
       .filter(l => st === 'toutes' || (st === 'nonpayees' ? l.statut !== 'Payé' : st === 'retard' ? l.statut === 'En attente de paiement' : st === 'payees' ? l.statut === 'Payé' : l.statut === 'Non échue'));
     fact.sort((a, b) => tri === 'nom' ? String(a.client.nom).localeCompare(String(b.client.nom)) || String(a.date).localeCompare(String(b.date)) : tri === 'solde' ? b.reste - a.reste : b.retard - a.retard || String(a.date).localeCompare(String(b.date)));
     const TF = fact.reduce((t, l) => { t.montant += l.montant; t.regle += l.regle; t.reste += l.reste; if (l.statut === 'En attente de paiement') { t.retard += l.reste; t.nRetard++; } return t; }, { montant: 0, regle: 0, reste: 0, retard: 0, nRetard: 0 });
     return { refISO, rows, T, fact, TF };
+  }
+
+  filtreClientCr() {
+    const h = React.createElement, s = this.state, cl = s.crClient || '';
+    const L = (s.clients || []).slice().sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'));
+    const nb = {}; (s.ventes || []).forEach(v => { nb[v.clientId] = (nb[v.clientId] || 0) + 1; });
+    return h('label', { className: 'db-f' }, h('span', null, 'Client'),
+      h('select', { className: 'inp', value: cl, onChange: e => this.setState({ crClient: e.target.value }), style: { width: 'auto', maxWidth: 300, minWidth: 0 } },
+        h('option', { value: '' }, 'Tous les clients (' + L.length + ')'),
+        ...L.map(c => h('option', { key: c.id, value: c.id }, (c.nom || '—') + (nb[c.id] ? ' — ' + nb[c.id] + ' fact.' : '')))),
+      cl ? h('button', { type: 'button', className: 'bq-x', title: 'Tous les clients', 'aria-label': 'Afficher tous les clients', onClick: () => this.setState({ crClient: '' }) }, '×') : null);
   }
 
   rCreances() {
@@ -1763,6 +1775,7 @@ class SonebApp extends React.Component {
     const onglet = (k, l) => h('button', { type: 'button', className: 'cr-tab' + (vue === k ? ' on' : ''), 'aria-pressed': vue === k, onClick: () => this.setState({ crVue: k }) }, l);
     const filtres = h('div', { className: 'btn-row', style: { alignItems: 'center' } },
       h('input', { className: 'inp', placeholder: vue === 'facture' ? 'Client, n° de facture, objet…' : 'Rechercher un client…', 'aria-label': 'Rechercher', value: s.crSearch || '', onChange: e => this.setState({ crSearch: e.target.value }), style: { width: 250 } }),
+      this.filtreClientCr(),
       h('label', { className: 'db-f' }, h('span', null, 'Situation au'), h('input', { className: 'inp', type: 'date', value: D.refISO, onChange: e => this.setState({ crRef: e.target.value }), style: { width: 'auto', minWidth: 0 } })),
       vue === 'depot' && this.filtreVille(),
       (vue === 'facture' || vue === 'depot') && h('label', { className: 'db-f' }, h('span', null, 'Statut'), h('select', { className: 'inp', value: s.crStatut || 'nonpayees', onChange: e => this.setState({ crStatut: e.target.value }), style: { width: 'auto' } },
