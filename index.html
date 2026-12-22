@@ -500,6 +500,23 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .cr-sub b{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;}
 .cr-sub-l{font-weight:800;color:var(--ink);margin-right:auto;}
 
+/* Rapports */
+.rap-q{display:flex;flex-wrap:wrap;gap:6px;}
+.rap-q button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;font-weight:650;color:var(--ink-2);cursor:pointer;}
+.rap-q button:hover{border-color:var(--primary);color:var(--primary);}
+.rap-q button.on{background:var(--primary);border-color:var(--primary);color:#fff;}
+.rap-card h2{margin-bottom:10px;}
+.rap-t{width:100%;border-collapse:collapse;font-size:13px;}
+.rap-t th{background:var(--surface-2);color:var(--ink-2);font-weight:700;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-strong);white-space:nowrap;}
+.rap-t td{padding:9px 12px;border-bottom:1px solid var(--line);color:var(--ink);}
+.rap-t .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.rap-t tr.fort td{font-weight:800;background:var(--primary-tint);}
+.rap-t tfoot td{font-weight:800;background:var(--surface-3);border-top:2px solid var(--ink);border-bottom:0;}
+.rap-bh{width:14%;}
+.rap-t td:first-child{min-width:240px;font-weight:650;}
+.rap-b{min-width:90px;}
+.rap-b i{display:block;height:10px;border-radius:5px;background:var(--primary);min-width:2px;}
+
 </style>
 </head>
 <body>
@@ -1610,6 +1627,146 @@ class SonebApp extends React.Component {
         ], fl, onglet === 'impayees' ? 'Aucune facture impayée' + (mois ? ' pour ' + this.moisLabel(mois) : '') + '.' : onglet === 'payees' ? 'Aucune facture payée' + (mois ? ' pour ' + this.moisLabel(mois) : '') + '.' : mois ? 'Aucune facture pour ' + this.moisLabel(mois) + '.' : 'Aucune facture.')));
   }
 
+  // ── Rapports ──
+  rapPeriode() {
+    const s = this.state, exo = (s.cloud && s.cloud.exercice) || new Date().getFullYear();
+    const today = new Date().toISOString().slice(0, 10);
+    const fin = String(exo) === today.slice(0, 4) ? today : exo + '-12-31';
+    return { du: s.rapDu || exo + '-01-01', au: s.rapAu || fin, exo };
+  }
+  rapRaccourcis() {
+    const { exo } = this.rapPeriode(), d = new Date(), y = d.getFullYear(), m = d.getMonth();
+    const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    const enCours = String(exo) === String(y);
+    const L = [['Exercice ' + exo, exo + '-01-01', enCours ? iso(d) : exo + '-12-31']];
+    if (enCours) {
+      L.push(['Ce mois', iso(new Date(y, m, 1)), iso(d)]);
+      if (m > 0) L.push(['Mois dernier', iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]);
+      const t = Math.floor(m / 3) * 3; L.push(['Ce trimestre', iso(new Date(y, t, 1)), iso(d)]);
+    }
+    return L;
+  }
+  rapData() {
+    const s = this.state, P = this.rapPeriode(), n = x => parseFloat(x) || 0;
+    const dans = x => { const d = String(x.date || '').slice(0, 10); return d >= P.du && d <= P.au; };
+    const ventes = (s.ventes || []).filter(dans), avoirs = (s.avoirsClients || []).filter(dans), regl = (s.reglementsClients || []).filter(dans);
+    const ff = (s.facturesFournisseurs || []).filter(dans), reglF = (s.reglementsFournisseurs || []).filter(dans);
+    const sum = (L, f) => L.reduce((t, x) => t + n(f ? f(x) : x.totalHT), 0);
+    // par mois
+    const mois = {};
+    const M = k => mois[k] || (mois[k] = { mois: k, nb: 0, ca: 0, av: 0, enc: 0, qte: 0 });
+    ventes.forEach(v => { const r = M(String(v.date).slice(0, 7)); r.nb++; r.ca += n(v.totalHT); (v.lignes || []).forEach(l => r.qte += n(l.qte)); });
+    avoirs.forEach(a => M(String(a.date).slice(0, 7)).av += n(a.totalHT));
+    regl.forEach(r => M(String(r.date).slice(0, 7)).enc += n(r.montant));
+    const parMois = Object.values(mois).sort((a, b) => a.mois.localeCompare(b.mois)).map(r => ({ ...r, net: r.ca - r.av }));
+    // par client
+    const cl = {};
+    const C = id => cl[id] || (cl[id] = { id, c: this.gc(id) || { nom: '—' }, nb: 0, ca: 0, av: 0, enc: 0 });
+    ventes.forEach(v => { const r = C(v.clientId); r.nb++; r.ca += n(v.totalHT); });
+    avoirs.forEach(a => C(a.clientId).av += n(a.totalHT));
+    regl.forEach(x => C(x.clientId).enc += n(x.montant));
+    const parClient = Object.values(cl).map(r => ({ ...r, net: r.ca - r.av, du: r.c.id ? this.creancesClient(r.c, P.au).solde : 0 })).sort((a, b) => b.net - a.net);
+    // par produit
+    const pr = {};
+    ventes.forEach(v => (v.lignes || []).forEach(l => {
+      const p = l.produitId && this.gp(l.produitId), k = p ? p.id : 'x:' + String(l.designation || 'Sans désignation').trim().toUpperCase();
+      const r = pr[k] || (pr[k] = { k, nom: p ? p.designation : (l.designation || 'Sans désignation'), unite: p ? (p.unite || '') : '', autre: !p, qte: 0, ca: 0, nb: 0 });
+      r.qte += n(l.qte); r.ca += n(l.pt); r.nb++;
+    }));
+    const parProduit = Object.values(pr).sort((a, b) => (a.autre - b.autre) || b.ca - a.ca);
+    // encaissements par mode
+    const md = {};
+    regl.forEach(x => { const k = x.mode || 'Non précisé'; const r = md[k] || (md[k] = { mode: k, nb: 0, m: 0 }); r.nb++; r.m += n(x.montant); });
+    const parMode = Object.values(md).sort((a, b) => b.m - a.m);
+    // achats par fournisseur
+    const fo = {};
+    ff.forEach(f => { const r = fo[f.fournisseurId] || (fo[f.fournisseurId] = { f: this.gf(f.fournisseurId) || { nom: '—' }, nb: 0, m: 0, paye: 0 }); r.nb++; r.m += n(f.totalHT); r.paye += Math.min(this.paiementsFF(f), n(f.totalHT)); });
+    const parFourn = Object.values(fo).map(r => ({ ...r, reste: r.m - r.paye })).sort((a, b) => b.m - a.m);
+    const T = { ca: sum(ventes), av: sum(avoirs), enc: sum(regl, x => x.montant), achats: sum(ff), dec: sum(reglF, x => x.montant), nbF: ventes.length, nbFF: ff.length,
+      creances: (s.clients || []).reduce((t, c) => t + Math.max(0, this.creancesClient(c, P.au).solde), 0),
+      dettes: (s.fournisseurs || []).reduce((t, f) => t + Math.max(0, this.fSolde(f.id) || 0), 0) };
+    T.net = T.ca - T.av; T.marge = T.net - T.achats; T.qte = parMois.reduce((t, r) => t + r.qte, 0);
+    return { P, parMois, parClient, parProduit, parMode, parFourn, T, regl };
+  }
+  rapTables(D) {
+    const T = D.T, pc = (v, t) => t > 0 ? (Math.round(v / t * 1000) / 10).toLocaleString('fr-FR') + ' %' : '—', q = v => (Math.round(v * 100) / 100).toLocaleString('fr-FR');
+    const m = v => this.fmt(Math.round(v));
+    return {
+      synthese: { titre: 'Synthèse de la période', cols: ['Indicateur', 'Montant MRU', 'Détail'], r: [0, 1, 0],
+        rows: [['Chiffre d\'affaires HT', m(T.ca), T.nbF + ' facture(s)'], ['Avoirs accordés', m(T.av), pc(T.av, T.ca) + ' du CA'], ['Chiffre d\'affaires net', m(T.net), ''],
+          ['Encaissements clients', m(T.enc), pc(T.enc, T.net) + ' du CA net'], ['Achats (factures fournisseurs)', m(T.achats), T.nbFF + ' facture(s)'],
+          ['Marge brute (CA net − achats)', m(T.marge), pc(T.marge, T.net) + ' du CA net'], ['Paiements aux fournisseurs', m(T.dec), ''],
+          ['Trésorerie de la période (encaissé − payé)', m(T.enc - T.dec), ''], ['Créances clients au ' + this.fmtD(D.P.au), m(T.creances), 'reste dû par les clients'],
+          ['Dettes fournisseurs (exercice)', m(T.dettes), 'reste dû aux fournisseurs']], foot: null },
+      mois: { titre: 'Ventes par mois', cols: ['Mois', 'Factures', 'Quantité', 'CA HT', 'Avoirs', 'CA net', 'Encaissé', 'Part du CA'], r: [0, 1, 1, 1, 1, 1, 1, 1], bar: 5,
+        rows: D.parMois.map(r => [this.moisLabel(r.mois), r.nb, q(r.qte), m(r.ca), r.av ? m(r.av) : '', m(r.net), m(r.enc), pc(r.net, T.net)]),
+        val: D.parMois.map(r => r.net), foot: ['TOTAL', T.nbF, q(T.qte), m(T.ca), m(T.av), m(T.net), m(T.enc), '100 %'] },
+      clients: { titre: 'Ventes par client', cols: ['Client', 'Factures', 'CA HT', 'Avoirs', 'CA net', 'Part du CA', 'Encaissé sur la période', 'Reste dû au ' + this.fmtD(D.P.au)], r: [0, 1, 1, 1, 1, 1, 1, 1], bar: 4,
+        rows: D.parClient.map(r => [r.c.nom, r.nb, m(r.ca), r.av ? m(r.av) : '', m(r.net), pc(r.net, T.net), m(r.enc), m(Math.max(0, r.du))]),
+        val: D.parClient.map(r => r.net), foot: ['TOTAL (' + D.parClient.length + ' client(s))', T.nbF, m(T.ca), m(T.av), m(T.net), '100 %', m(T.enc), m(D.parClient.reduce((t, r) => t + Math.max(0, r.du), 0))] },
+      produits: { titre: 'Ventes par produit', cols: ['Produit', 'Lignes', 'Quantité vendue', 'Prix moyen', 'CA HT', 'Part du CA'], r: [0, 1, 1, 1, 1, 1], bar: 4,
+        rows: D.parProduit.map(r => [r.nom, r.nb, q(r.qte) + (r.unite ? ' ' + r.unite : ''), r.qte ? m(r.ca / r.qte) : '—', m(r.ca), pc(r.ca, T.ca)]),
+        val: D.parProduit.map(r => r.ca), foot: ['TOTAL', D.parProduit.reduce((t, r) => t + r.nb, 0), '', '', m(D.parProduit.reduce((t, r) => t + r.ca, 0)), ''] },
+      encaissements: { titre: 'Encaissements par mode de paiement', cols: ['Mode de paiement', 'Règlements', 'Montant MRU', 'Part'], r: [0, 1, 1, 1], bar: 2,
+        rows: D.parMode.map(r => [r.mode === 'Virement' ? 'Virement bancaire' : r.mode, r.nb, m(r.m), pc(r.m, T.enc)]),
+        val: D.parMode.map(r => r.m), foot: ['TOTAL', D.regl.length, m(T.enc), '100 %'] },
+      achats: { titre: 'Achats par fournisseur', cols: ['Fournisseur', 'Factures', 'Montant HT', 'Payé', 'Reste à payer', 'Part des achats'], r: [0, 1, 1, 1, 1, 1], bar: 2,
+        rows: D.parFourn.map(r => [r.f.nom, r.nb, m(r.m), m(r.paye), m(r.reste), pc(r.m, T.achats)]),
+        val: D.parFourn.map(r => r.m), foot: ['TOTAL', T.nbFF, m(T.achats), m(D.parFourn.reduce((t, r) => t + r.paye, 0)), m(D.parFourn.reduce((t, r) => t + r.reste, 0)), '100 %'] } };
+  }
+  get RAPPORTS() { return [['synthese', 'Synthèse'], ['mois', 'Ventes par mois'], ['clients', 'Ventes par client'], ['produits', 'Ventes par produit'], ['encaissements', 'Encaissements'], ['achats', 'Achats']]; }
+  rRapports() {
+    const h = React.createElement, s = this.state, D = this.rapData(), R = this.rapTables(D), k = s.rapVue || 'synthese', X = R[k], T = D.T, P = D.P;
+    const f = v => this.fmt(Math.round(v));
+    const max = X.val ? Math.max(1, ...X.val) : 1;
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Rapports', 'Du ' + this.fmtD(P.du) + ' au ' + this.fmtD(P.au), [
+        this.btn('🖨 Rapport complet', () => this.printRapport('tout', D), { background: 'var(--surface)' }),
+        this.btn('📊 Excel', () => this.exportRapport(k, D), { background: 'var(--surface)' }),
+        this.btn('🖨 Imprimer', () => this.printRapport(k, D), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        h('div', { className: 'btn-row', style: { alignItems: 'flex-end' } },
+          h('label', { className: 'db-f' }, h('span', null, 'Du'), h('input', { className: 'inp', type: 'date', value: P.du, onChange: e => this.setState({ rapDu: e.target.value }), style: { width: 'auto' } })),
+          h('label', { className: 'db-f' }, h('span', null, 'Au'), h('input', { className: 'inp', type: 'date', value: P.au, onChange: e => this.setState({ rapAu: e.target.value }), style: { width: 'auto' } })),
+          h('div', { className: 'rap-q' }, ...this.rapRaccourcis().map(([l, a, b]) => h('button', { key: l, type: 'button', className: P.du === a && P.au === b ? 'on' : '', onClick: () => this.setState({ rapDu: a, rapAu: b }) }, l)))),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: 12 } },
+          this.sCard('Chiffre d\'affaires net', f(T.net) + ' MRU', T.nbF + ' facture(s), avoirs déduits', 'var(--primary)'),
+          this.sCard('Encaissé', f(T.enc) + ' MRU', T.net > 0 ? Math.round(T.enc / T.net * 100) + ' % du CA net' : '—', 'var(--success)'),
+          this.sCard('Achats', f(T.achats) + ' MRU', T.nbFF + ' facture(s) fournisseur', 'var(--warning-ink)'),
+          this.sCard('Marge brute', f(T.marge) + ' MRU', 'CA net − achats', T.marge >= 0 ? 'var(--success)' : 'var(--danger)'),
+          this.sCard('Créances clients', f(T.creances) + ' MRU', 'au ' + this.fmtD(P.au), 'var(--danger)')),
+        h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Rapport' }, ...this.RAPPORTS.map(([kk, l]) => h('button', { key: kk, type: 'button', className: 'cr-tab' + (k === kk ? ' on' : ''), 'aria-pressed': k === kk, onClick: () => this.setState({ rapVue: kk }) }, l))),
+        h('section', { className: 'card rap-card' },
+          h('h2', null, X.titre),
+          X.rows.length ? h('div', { style: { overflowX: 'auto' } }, h('table', { className: 'rap-t' },
+            h('thead', null, h('tr', null, ...X.cols.map((c, i) => h('th', { key: i, className: X.r[i] ? 'r' : '' }, c)), X.bar != null ? h('th', { className: 'rap-bh' }) : null)),
+            h('tbody', null, ...X.rows.map((row, j) => h('tr', { key: j, className: k === 'synthese' && [2, 5, 7].indexOf(j) >= 0 ? 'fort' : '' },
+              ...row.map((v, i) => h('td', { key: i, className: X.r[i] ? 'r' : '' }, v)),
+              X.bar != null ? h('td', { className: 'rap-b' }, h('i', { style: { width: Math.max(0, Math.round(X.val[j] / max * 100)) + '%' } })) : null))),
+            X.foot ? h('tfoot', null, h('tr', null, ...X.foot.map((v, i) => h('td', { key: i, className: X.r[i] ? 'r' : '' }, v)), X.bar != null ? h('td') : null)) : null))
+            : h('div', { className: 'empty' }, 'Aucune donnée sur cette période.')),
+        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Montants hors taxes, en MRU, calculés sur les documents de l\'exercice affiché. La marge brute compare le chiffre d\'affaires net aux factures fournisseurs de la même période.')));
+  }
+  printRapport(k, D) {
+    const R = this.rapTables(D), L = k === 'tout' ? this.RAPPORTS.map(x => x[0]) : [k];
+    const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#0f172a}'
+      + '.pg{padding:12px 24px}h1{font-size:20px;margin:10px 0 2px}h2{font-size:16px;margin:16px 0 6px;color:#1e3a5f}.per{color:#475569;margin-bottom:8px}'
+      + 'table{width:100%;border-collapse:collapse}th{background:#1e3a5f;color:#fff;padding:7px 8px;text-align:left;font-size:13px;border:1px solid #1e3a5f}td{padding:6px 8px;border:1px solid #d5dde8}'
+      + '.r{text-align:right;white-space:nowrap}tbody tr:nth-child(even) td{background:#f3f6fa}tfoot td{font-weight:800;background:#e2e8f0;border-top:2px solid #1e3a5f}tr.fort td{font-weight:800}';
+    const tab = x => '<h2>' + x.titre + '</h2><table><thead><tr>' + x.cols.map((c, i) => '<th class="' + (x.r[i] ? 'r' : '') + '">' + c + '</th>').join('') + '</tr></thead><tbody>'
+      + (x.rows.length ? x.rows.map((row, j) => '<tr class="' + (x === R.synthese && [2, 5, 7].indexOf(j) >= 0 ? 'fort' : '') + '">' + row.map((v, i) => '<td class="' + (x.r[i] ? 'r' : '') + '">' + String(v).replace(/</g, '&lt;') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + x.cols.length + '">Aucune donnée sur cette période.</td></tr>')
+      + '</tbody>' + (x.foot ? '<tfoot><tr>' + x.foot.map((v, i) => '<td class="' + (x.r[i] ? 'r' : '') + '">' + v + '</td>').join('') + '</tr></tfoot>' : '') + '</table>';
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport SONEB – ' + this.fmtD(D.P.du) + ' au ' + this.fmtD(D.P.au) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
+      + '<div class="pg"><h1>' + (L.length > 1 ? 'RAPPORT D\'ACTIVITÉ' : 'RAPPORT – ' + R[k].titre.toUpperCase()) + '</h1><div class="per">Période du <b>' + this.fmtD(D.P.du) + '</b> au <b>' + this.fmtD(D.P.au) + '</b> · édité le ' + new Date().toLocaleDateString('fr-FR') + ' · montants HT en MRU</div>'
+      + L.map(x => tab(R[x])).join('') + '</div></body></html>';
+    this.openPrintWindow(html);
+  }
+  exportRapport(k, D) {
+    const x = this.rapTables(D)[k];
+    const num = v => typeof v === 'string' && /^-?[\d\s\u202f\u00a0]+$/.test(v) ? parseInt(v.replace(/[\s\u202f\u00a0]/g, ''), 10) : v;
+    this.exportCSV(x.cols, [...x.rows.map(r => r.map(num)), ...(x.foot ? [x.foot.map(num)] : [])], 'Rapport_' + k + '_' + D.P.du + '_' + D.P.au);
+  }
+
   rFactFourn() {
     const h = React.createElement, s = this.state, all = s.facturesFournisseurs || [];
     const fl = this.filtreAchats(all, 'factFournMonth');
@@ -2594,6 +2751,7 @@ class SonebApp extends React.Component {
       box: ['M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z', 'M3.3 7 12 12l8.7-5', 'M12 22V12'],
       clipboard: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'r8 2 8 4 1', 'M9 14l2 2 4-4'],
       gauge: ['M12 14l4-4', 'M3.3 19a10 10 0 1 1 17.4 0'],
+      pie: ['M21.21 15.89A10 10 0 1 1 8 2.83', 'M22 12A10 10 0 0 0 12 2v10z'],
       settings: ['c12 12 3', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'],
       edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'],
       trash: ['M3 6h18', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
@@ -2689,7 +2847,7 @@ class SonebApp extends React.Component {
       { div: 'Achats' }, { k: 'bonsCommande', icon: 'cart', l: 'Bons de commande' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
       { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' },
       { div: 'Stock' }, { k: 'stock', icon: 'box', l: 'Mouvements de stock' }, { k: 'etatStock', icon: 'bar-chart-2', l: 'État du stock' }, { k: 'inventaire', icon: 'clipboard', l: 'Inventaire' },
-      { div: 'Synthèse' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
+      { div: 'Synthèse' }, { k: 'rapports', icon: 'pie', l: 'Rapports' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
       { div: 'Réglages' }, { k: 'parametres', icon: 'settings', l: 'Paramètres' },
     ];
     const ferme = this.state.navFerme || (() => { try { return JSON.parse(localStorage.getItem('soneb_nav_ferme') || '{}'); } catch (e) { return {}; } })();
@@ -2719,7 +2877,7 @@ class SonebApp extends React.Component {
       devis: ['Ventes', 'Devis'], factures: ['Ventes', 'Factures clients'], bonsLivraison: ['Ventes', 'Bons de livraison'], avoirsCli: ['Ventes', 'Factures d\'avoir'],
       reglCli: ['Ventes', 'Règlements clients'], releveCli: ['Ventes', 'Relevés clients'], creances: ['Ventes', 'Suivi des créances'], factFourn: ['Achats', 'Factures fournisseurs'], bonsCommande: ['Achats', 'Bons de commande'],
       reglFourn: ['Achats', 'Règlements fournisseurs'], releveFourn: ['Achats', 'Relevés fournisseurs'], stock: ['Stock', 'Mouvements de stock'],
-      etatStock: ['Stock', 'État du stock'], inventaire: ['Stock', 'Inventaire'], situation: ['Synthèse', 'Situation générale'], parametres: ['Réglages', 'Paramètres'] };
+      etatStock: ['Stock', 'État du stock'], inventaire: ['Stock', 'Inventaire'], situation: ['Synthèse', 'Situation générale'], rapports: ['Synthèse', 'Rapports'], parametres: ['Réglages', 'Paramètres'] };
     return L[k] || ['', ''];
   }
 
@@ -4468,7 +4626,7 @@ class SonebApp extends React.Component {
       dashboard:()=>this.rDashboard(), clients:()=>this.rClients(), fournisseurs:()=>this.rFournisseurs(),
       produits:()=>this.rProduits(), devis:()=>this.rDevis(), factures:()=>this.rFactures(),
       bonsLivraison:()=>this.rBL(), avoirsCli:()=>this.rAvoirsCli(), reglCli:()=>this.rReglCli(), releveCli:()=>this.rReleveCli(),
-      factFourn:()=>this.rFactFourn(), bonsCommande:()=>this.rBonsCommande(), creances:()=>this.rCreances(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
+      factFourn:()=>this.rFactFourn(), bonsCommande:()=>this.rBonsCommande(), creances:()=>this.rCreances(), rapports:()=>this.rRapports(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
       stock:()=>this.rStock(), etatStock:()=>this.rEtatStock(), inventaire:()=>this.rInventaire(), parametres:()=>this.rParametres(),
       situation:()=>this.rSituation(),
     };
