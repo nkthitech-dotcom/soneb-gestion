@@ -469,6 +469,32 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .ff-n{min-width:24px;padding:1px 7px;border-radius:999px;background:var(--surface-3);color:var(--ink-2);font-size:13px;font-weight:700;text-align:center;}
 .ff-tab.on .ff-n{background:var(--primary);color:#fff;}
 
+/* Sélection des clients (suivi des créances) */
+.crs{position:relative;flex-wrap:wrap;}
+.crs-btn{display:inline-flex;align-items:center;gap:8px;width:auto;min-width:220px;max-width:320px;cursor:pointer;text-align:left;}
+.crs-btn.is-on{border-color:var(--primary);background:var(--primary-tint);color:var(--primary);font-weight:700;}
+.crs-lib{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.crs-car{color:var(--muted);}
+.crs-fond{position:fixed;inset:0;z-index:40;}
+.crs-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:41;width:380px;max-width:90vw;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:10px;display:flex;flex-direction:column;gap:8px;}
+.crs-act{display:flex;gap:6px;flex-wrap:wrap;}
+.crs-act button{border:1px solid var(--line);background:var(--surface-2);border-radius:6px;padding:4px 9px;font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;}
+.crs-act button:hover{border-color:var(--primary);color:var(--primary);}
+.crs-list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;}
+.crs-it{display:flex;align-items:center;gap:9px;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;}
+.crs-it:last-child{border-bottom:0;}.crs-it:hover{background:var(--surface-2);}.crs-it.on{background:var(--primary-tint);}
+.crs-it input{width:16px;height:16px;flex-shrink:0;}
+.crs-n{flex:1;min-width:0;font-weight:650;color:var(--ink);display:flex;flex-direction:column;}
+.crs-n small{font-size:13px;font-weight:500;color:var(--muted);}
+.crs-d{font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;}.crs-d.due{color:var(--danger);font-weight:700;}
+.crs-pied{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted);}
+.crs-ok{border:0;background:var(--primary);color:#fff;border-radius:6px;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+.crs-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:-4px;}
+.crs-chips-l{font-size:13px;font-weight:650;color:var(--muted);margin-right:2px;}
+.crs{flex-wrap:nowrap;}
+.crs-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 4px 2px 9px;border-radius:999px;background:var(--primary-tint);color:var(--primary);font-size:13px;font-weight:650;}
+.crs-chip button{border:0;background:none;color:inherit;font-size:14px;cursor:pointer;line-height:1;padding:0 3px;}
+
 </style>
 </head>
 <body>
@@ -1741,7 +1767,7 @@ class SonebApp extends React.Component {
     const exo = s.exercice || new Date().getFullYear();
     const refISO = s.crRef || (exo < new Date().getFullYear() ? exo + '-12-31' : today);
     const q = String(s.crSearch || '').toLowerCase().trim();
-    const cl = s.crClient || '', clients = (s.clients || []).filter(c => !cl || c.id === cl);
+    const sel = this.crSelection(), clients = (s.clients || []).filter(c => !sel.length || sel.indexOf(c.id) >= 0);
     let rows = clients.map(c => this.creancesClient(c, refISO)).filter(r => !q || [r.c.nom, r.c.code].some(v => String(v || '').toLowerCase().includes(q)));
     if (!s.crTous) rows = rows.filter(r => r.solde > 0.004);
     const tri = s.crTri || 'solde';
@@ -1753,18 +1779,57 @@ class SonebApp extends React.Component {
       .filter(l => st === 'toutes' || (st === 'nonpayees' ? l.statut !== 'Payé' : st === 'retard' ? l.statut === 'En attente de paiement' : st === 'payees' ? l.statut === 'Payé' : l.statut === 'Non échue'));
     fact.sort((a, b) => tri === 'nom' ? String(a.client.nom).localeCompare(String(b.client.nom)) || String(a.date).localeCompare(String(b.date)) : tri === 'solde' ? b.reste - a.reste : b.retard - a.retard || String(a.date).localeCompare(String(b.date)));
     const TF = fact.reduce((t, l) => { t.montant += l.montant; t.regle += l.regle; t.reste += l.reste; if (l.statut === 'En attente de paiement') { t.retard += l.reste; t.nRetard++; } return t; }, { montant: 0, regle: 0, reste: 0, retard: 0, nRetard: 0 });
-    return { refISO, rows, T, fact, TF };
+    return { refISO, rows, T, fact, TF, selection: sel.length ? clients.map(c => c.nom) : null };
   }
 
+  crSelection() {
+    const s = this.state, ids = new Set((s.clients || []).map(c => c.id));
+    const L = Array.isArray(s.crClients) ? s.crClients : (s.crClient ? [s.crClient] : []);
+    return L.filter(id => ids.has(id));
+  }
+  crSelHtml(D) {
+    const L = D && D.selection; if (!L || !L.length) return '';
+    const e = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return '<div style="margin:0 0 8px;padding:5px 10px;border:1px solid #d6d6d6;font-size:13px"><b>Client' + (L.length > 1 ? 's' : '') + ' sélectionné' + (L.length > 1 ? 's (' + L.length + ')' : '') + ' :</b> ' + L.map(e).join(', ') + '</div>';
+  }
+  crChips() {
+    const h = React.createElement, sel = this.crSelection(), ouvert = !!this.state.crSelOpen, tous = this.state.clients || [];
+    const nom = id => (tous.find(c => c.id === id) || {}).nom || '—';
+    const toggle = id => this.setCrSelection(sel.filter(x => x !== id));
+    return sel.length > 1 && !ouvert ? h('div', { className: 'crs-chips' }, h('span', { className: 'crs-chips-l' }, 'Clients affichés :'), ...sel.slice(0, 6).map(id => h('span', { key: id, className: 'crs-chip' }, nom(id), h('button', { type: 'button', 'aria-label': 'Retirer ' + nom(id), onClick: () => toggle(id) }, '×'))),
+        sel.length > 6 ? h('span', { className: 'crs-chip' }, '+' + (sel.length - 6)) : null) : null;
+  }
+  setCrSelection(L) { this.setState({ crClients: L, crClient: '' }); }
   filtreClientCr() {
-    const h = React.createElement, s = this.state, cl = s.crClient || '';
-    const L = (s.clients || []).slice().sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'));
-    const nb = {}; (s.ventes || []).forEach(v => { nb[v.clientId] = (nb[v.clientId] || 0) + 1; });
-    return h('label', { className: 'db-f' }, h('span', null, 'Client'),
-      h('select', { className: 'inp', value: cl, onChange: e => this.setState({ crClient: e.target.value }), style: { width: 'auto', maxWidth: 300, minWidth: 0 } },
-        h('option', { value: '' }, 'Tous les clients (' + L.length + ')'),
-        ...L.map(c => h('option', { key: c.id, value: c.id }, (c.nom || '—') + (nb[c.id] ? ' — ' + nb[c.id] + ' fact.' : '')))),
-      cl ? h('button', { type: 'button', className: 'bq-x', title: 'Tous les clients', 'aria-label': 'Afficher tous les clients', onClick: () => this.setState({ crClient: '' }) }, '×') : null);
+    const h = React.createElement, s = this.state, sel = this.crSelection(), ouvert = !!s.crSelOpen;
+    const tous = (s.clients || []).slice().sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'));
+    const ref = s.crRef || new Date().toISOString().slice(0, 10);
+    const dus = ouvert || sel.length ? Object.fromEntries(tous.map(c => [c.id, this.creancesClient(c, ref).solde])) : {};
+    const q = String(s.crSelQ || '').toLowerCase().trim();
+    const vis = tous.filter(c => !q || [c.nom, c.code, c.ville].some(v => String(v || '').toLowerCase().includes(q)));
+    const has = id => sel.indexOf(id) >= 0;
+    const toggle = id => this.setCrSelection(has(id) ? sel.filter(x => x !== id) : [...sel, id]);
+    const libelle = !sel.length ? 'Tous les clients (' + tous.length + ')' : sel.length === 1 ? ((tous.find(c => c.id === sel[0]) || {}).nom || '1 client') : sel.length + ' clients sélectionnés';
+    const nom = id => (tous.find(c => c.id === id) || {}).nom || '—';
+    return h('div', { className: 'db-f crs' }, h('span', null, 'Clients'),
+      h('button', { type: 'button', className: 'inp crs-btn' + (sel.length ? ' is-on' : ''), 'aria-expanded': ouvert, onClick: () => this.setState({ crSelOpen: !ouvert, crSelQ: '' }) },
+        h('span', { className: 'crs-lib' }, libelle), h('span', { 'aria-hidden': true, className: 'crs-car' }, '▾')),
+      sel.length ? h('button', { type: 'button', className: 'bq-x', title: 'Tous les clients', 'aria-label': 'Afficher tous les clients', onClick: () => this.setCrSelection([]) }, '×') : null,
+      ouvert && h('div', { className: 'crs-fond', onClick: () => this.setState({ crSelOpen: false }) }),
+      ouvert && h('div', { className: 'crs-pop', role: 'dialog', 'aria-label': 'Choisir les clients' },
+        h('input', { className: 'inp', autoFocus: true, placeholder: 'Rechercher un client…', value: s.crSelQ || '', onChange: e => this.setState({ crSelQ: e.target.value }) }),
+        h('div', { className: 'crs-act' },
+          h('button', { type: 'button', onClick: () => this.setCrSelection([...new Set([...sel, ...vis.map(c => c.id)])]) }, q ? 'Cocher la recherche' : 'Tout cocher'),
+          h('button', { type: 'button', onClick: () => this.setCrSelection(tous.filter(c => dus[c.id] > 0.004).map(c => c.id)) }, 'Clients qui doivent'),
+          h('button', { type: 'button', onClick: () => this.setCrSelection([]) }, 'Aucun (= tous)')),
+        h('div', { className: 'crs-list' },
+          vis.length ? vis.map(c => h('label', { key: c.id, className: 'crs-it' + (has(c.id) ? ' on' : '') },
+            h('input', { type: 'checkbox', checked: has(c.id), onChange: () => toggle(c.id) }),
+            h('span', { className: 'crs-n' }, c.nom || '—', c.ville ? h('small', null, this.villeNom ? this.villeNom(c.ville) : c.ville) : null),
+            h('span', { className: 'crs-d' + (dus[c.id] > 0.004 ? ' due' : '') }, dus[c.id] > 0.004 ? this.fmt(Math.round(dus[c.id])) : 'soldé')))
+            : h('div', { className: 'empty', style: { padding: 14 } }, 'Aucun client ne correspond.')),
+        h('div', { className: 'crs-pied' }, h('span', null, sel.length ? sel.length + ' sélectionné(s)' : 'Aucune sélection : tous les clients sont affichés'),
+          h('button', { type: 'button', className: 'crs-ok', onClick: () => this.setState({ crSelOpen: false }) }, 'Valider'))));
   }
 
   rCreances() {
@@ -1837,7 +1902,7 @@ class SonebApp extends React.Component {
         this.btn('🖨 Imprimer', () => vue === 'facture' ? this.printSuiviFactures(D) : vue === 'depot' ? this.printDepots(this.depotsData(D)) : this.printCreances(D), { background: 'var(--primary)', color: 'white' })]),
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
         h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Affichage' }, onglet('facture', 'Par facture'), onglet('client', 'Par client'), onglet('depot', 'Eau déposée (villes)')),
-        filtres, vue === 'depot' ? this.rDepots(D) : cartes, vue === 'facture' ? parFacture : vue === 'client' ? parClient : null,
+        filtres, this.crChips(), vue === 'depot' ? this.rDepots(D) : cartes, vue === 'facture' ? parFacture : vue === 'client' ? parClient : null,
         h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Délai de paiement : ' + this.DELAI_PAIEMENT + ' jours après la date de facture, sauf si un autre délai est inscrit sur la fiche du client (Clients → modifier). Les versements (règlements et avoirs) sont imputés sur les factures les plus anciennes ; le mode de règlement est celui des versements imputés.')));
   }
 
@@ -1897,7 +1962,7 @@ class SonebApp extends React.Component {
     const rangV = c => { const i = this.VILLES.findIndex(x => this.normVille(x) === this.normVille(c.ville)); return i < 0 ? 999 : i; };
     G.sort((a, b) => rangV(a.c) - rangV(b.c) || this.villeNom(a.c.ville).localeCompare(this.villeNom(b.c.ville)) || String(a.c.nom).localeCompare(String(b.c.nom)));
     const parVille = {}; rows.forEach(r => { const k = this.villeNom(r.client.ville) || 'Sans ville'; parVille[k] = (parVille[k] || 0) + r.reste; });
-    return { refISO: D.refISO, ville: v, formats, autres, G, T: tot(rows), n: rows.length, parVille };
+    return { refISO: D.refISO, selection: D.selection, ville: v, formats, autres, G, T: tot(rows), n: rows.length, parVille };
   }
 
   rDepots(D) {
@@ -1948,7 +2013,7 @@ class SonebApp extends React.Component {
     const corps = X.G.map(g => g.L.map((r, i) => row(r, i === 0)).join('') + (g.L.length > 1 ? tot(g.t, 'Sous-total ' + g.c.nom, 'st') : '')).join('');
     const villes = Object.entries(X.parVille).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' : <b>' + f(v) + '</b>').join(' &nbsp;·&nbsp; ');
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Eau déposée – ' + lib + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
-      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:15px;font-weight:700">' + lib + '</div><div style="text-align:right"><div style="font-size:15px;font-weight:700">EAU DÉPOSÉE</div><div style="color:#444">Situation au ' + this.fmtD(X.refISO) + '</div></div></div>'
+      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:15px;font-weight:700">' + lib + '</div><div style="text-align:right"><div style="font-size:15px;font-weight:700">EAU DÉPOSÉE</div><div style="color:#444">Situation au ' + this.fmtD(X.refISO) + '</div></div></div>' + this.crSelHtml(X)
       + '<table><thead><tr><th rowspan="2">Date</th><th rowspan="2">Ville</th><th rowspan="2">Client</th><th rowspan="2">N° facture</th><th colspan="' + nb + '">Prix unité</th><th colspan="' + nb + '">EAU MINÉRALE</th><th rowspan="2">Montant</th><th rowspan="2">Avance</th><th rowspan="2">Restant dû</th></tr>'
       + '<tr>' + F.map(p => '<th>' + cp(p) + '</th>').join('') + (X.autres ? '<th>Autre</th>' : '') + F.map(p => '<th>' + cp(p) + '</th>').join('') + (X.autres ? '<th>Autre</th>' : '') + '</tr></thead>'
       + '<tbody>' + corps + '</tbody><tfoot>' + tot(X.T, 'TOTAL', '') + '</tfoot></table>'
@@ -1982,7 +2047,7 @@ class SonebApp extends React.Component {
         return '<tr class="gh"><td colspan="10">' + g.c.nom + '</td></tr>' + g.L.map(ligne).join('') + '<tr class="st"><td colspan="4">Sous-total ' + g.c.nom + ' (' + g.L.length + ')</td><td class="r">' + f(t.m) + '</td><td class="r">' + f(t.v) + '</td><td class="r">' + f(t.r) + '</td><td colspan="3"></td></tr>'; }).join('');
     } else corps = D.fact.map(ligne).join('');
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Suivi des créances clients – ' + this.fmtD(D.refISO) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
-      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:19px;font-weight:700">SUIVI DES CRÉANCES CLIENTS</div><div style="color:#444">Situation au <b>' + this.fmtD(D.refISO) + '</b> &nbsp;·&nbsp; ' + D.fact.length + ' facture(s)</div></div>'
+      + '<div style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px"><div style="font-size:19px;font-weight:700">SUIVI DES CRÉANCES CLIENTS</div><div style="color:#444">Situation au <b>' + this.fmtD(D.refISO) + '</b> &nbsp;·&nbsp; ' + D.fact.length + ' facture(s)</div></div>' + this.crSelHtml(D)
       + '<div class="sum"><div><span>Montant total</span><b>' + f(T.montant) + '</b></div><div><span>Versements</span><b>' + f(T.regle) + '</b></div><div style="border-top-color:#ed7d31"><span>Reste à payer</span><b>' + f(T.reste) + '</b></div><div style="border-top-color:#b00000"><span>Dont en retard (' + T.nRetard + ')</span><b style="color:#b00000">' + f(T.retard) + '</b></div></div>'
       + '<table><thead><tr>' + (grp ? '' : '<th>Nom du client</th>') + '<th>N° facture</th><th>Date de<br>facture</th><th>Délai en<br>jours</th><th>Date<br>échéance</th><th>Montant<br>Total</th><th>Versements<br>effectués par le<br>client</th><th>Reste à<br>payer</th><th>Nombre de<br>jours de<br>retard</th><th>Statut</th><th>Mode de<br>règlement</th></tr></thead>'
       + '<tbody>' + corps + '</tbody><tfoot><tr><td colspan="' + (grp ? 4 : 5) + '">TOTAL GÉNÉRAL</td><td class="r">' + f(T.montant) + '</td><td class="r">' + f(T.regle) + '</td><td class="r">' + f(T.reste) + '</td><td colspan="3">Dont en retard : ' + f(T.retard) + ' MRU</td></tr></tfoot></table>'
@@ -2004,7 +2069,7 @@ class SonebApp extends React.Component {
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Suivi des créances clients – ' + this.fmtD(D.refISO) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
       + '<div style="padding:12px 20px">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div style="font-size:20px;font-weight:900;border:2px solid #1e3a5f;border-radius:6px;padding:5px 18px">FICHE DE SUIVI DES CRÉANCES CLIENTS</div>'
-      + '<div style="text-align:right;color:#64748b">Situation au <b style="color:#1e293b">' + this.fmtD(D.refISO) + '</b><br>Édité le ' + new Date().toLocaleDateString('fr-FR') + '</div></div>'
+      + '<div style="text-align:right;color:#64748b">Situation au <b style="color:#1e293b">' + this.fmtD(D.refISO) + '</b><br>Édité le ' + new Date().toLocaleDateString('fr-FR') + '</div></div>' + this.crSelHtml(D)
       + '<div style="display:flex;gap:8px;margin-bottom:6px">' + card('Total créances', T.solde, '#1e3a5f') + card('Courant', T.b0, '#059669') + card('Retard 1–30 j', T.b30, '#b7791f') + card('Retard 31–60 j', T.b60, '#e8710a') + card('Retard 61–90 j', T.b90, '#d9480f') + card('Plus de 90 j', T.b120, '#dc2626') + '</div>'
       + '<table><thead><tr><th>Client</th><th class="r">Facturé</th><th class="r">Réglé</th><th class="r">Avoirs</th><th class="r">Solde dû</th><th class="r">Courant</th><th class="r">Retard 1–30</th><th class="r">31–60</th><th class="r">61–90</th><th class="r">&gt; 90 j</th><th>Dernier règl.</th></tr></thead><tbody>' + lignes + '</tbody>'
       + '<tfoot><tr class="tot"><td>TOTAL (' + D.rows.length + ' client(s))</td><td class="r">' + f(T.facture) + '</td><td class="r">' + f(T.regle) + '</td><td class="r">' + f(T.avoirs) + '</td><td class="r">' + f(T.solde) + '</td><td class="r">' + f(T.b0) + '</td><td class="r">' + f(T.b30) + '</td><td class="r">' + f(T.b60) + '</td><td class="r">' + f(T.b90) + '</td><td class="r">' + f(T.b120) + '</td><td></td></tr></tfoot></table>'
