@@ -1559,12 +1559,14 @@ class SonebApp extends React.Component {
   }
   rFactures() {
     const h = React.createElement, s = this.state, ventes = s.ventes || [], search = s.search || '', mois = s.facturesMonth || '', onglet = s.factOnglet || 'toutes';
+    const selC = this.selClients('fc');
     const M = this.paiementsFactures(), P = v => M[v.id] || { regle: 0, reste: parseFloat(v.totalHT) || 0 };
     const impayee = v => P(v).reste > 0.004;
     const months = [...new Set(ventes.map(v => v.date && v.date.slice(0, 7)).filter(Boolean))].sort();
     const base = ventes
       .filter(v => !search || [v.numero, (this.gc(v.clientId) || {}).nom, v.objet, v.poNum].some(x => String(x || '').toLowerCase().includes(search.toLowerCase())))
-      .filter(v => !mois || (v.date && v.date.slice(0, 7) === mois));
+      .filter(v => !mois || (v.date && v.date.slice(0, 7) === mois))
+      .filter(v => !selC.length || selC.indexOf(v.clientId) >= 0);
     const nImp = base.filter(impayee).length;
     const fl = onglet === 'impayees' ? base.filter(impayee) : onglet === 'payees' ? base.filter(v => !impayee(v)) : base;
     const fact = fl.reduce((t, v) => t + (parseFloat(v.totalHT) || 0), 0);
@@ -1587,10 +1589,12 @@ class SonebApp extends React.Component {
           h('input', { placeholder: 'Rechercher…', className: 'search', value: search, onChange: e => this.setState({ search: e.target.value }), style: { padding: '9px 14px', borderRadius: 6, border: '1px solid var(--line-strong)', fontSize: 13, width: 280 } }),
           h('select', { value: mois, onChange: e => this.setState({ facturesMonth: e.target.value }), style: { padding: '9px 14px', borderRadius: 6, border: '1px solid var(--line-strong)', fontSize: 13, background: 'var(--surface)' } },
             h('option', { value: '' }, 'Tous les mois'), ...months.map(m => h('option', { key: m, value: m }, this.moisLabel(m)))),
+          this.choixClients('fc'),
           mois && this.btn('✕ Effacer', () => this.setState({ facturesMonth: '' }), { background: 'var(--surface-3)', color: 'var(--muted)', padding: '7px 12px', fontSize: 13 }),
           this.btnGroup([
             { label: '🖨 Imprimer', fn: () => this.printTableauFactures(fl, mois), bg: 'var(--ink)' },
             { label: '📊 Excel', fn: () => this.exportFacturesExcel(fl, mois), bg: 'var(--success-ink)' }])),
+        this.chipsClients('fc'),
         this.tbl([
           { l: 'N° Facture', k: 'numero' }, { l: 'N° PO', k: 'poNum' }, { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Client', fn: r => (this.gc(r.clientId) || {}).nom || '—' },
           { l: 'Objet', k: 'objet' }, { l: 'Total HT', r: true, fn: r => this.fmt(r.totalHT) + ' MRU' },
@@ -1787,47 +1791,51 @@ class SonebApp extends React.Component {
     return { refISO, rows, T, fact, TF, selection: sel.length ? clients.map(c => c.nom) : null };
   }
 
-  crSelection() {
+  selClients(k) {
     const s = this.state, ids = new Set((s.clients || []).map(c => c.id));
-    const L = Array.isArray(s.crClients) ? s.crClients : (s.crClient ? [s.crClient] : []);
+    const L = Array.isArray(s[k + 'Clients']) ? s[k + 'Clients'] : (k === 'cr' && s.crClient ? [s.crClient] : []);
     return L.filter(id => ids.has(id));
   }
+  setSelClients(k, L) { this.setState({ [k + 'Clients']: L, ...(k === 'cr' ? { crClient: '' } : {}) }); }
+  crSelection() { return this.selClients('cr'); }
   crSelHtml(D) {
     const L = D && D.selection; if (!L || !L.length) return '';
     const e = v => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
     return '<div style="margin:0 0 8px;padding:5px 10px;border:1px solid #d6d6d6;font-size:13px"><b>Client' + (L.length > 1 ? 's' : '') + ' sélectionné' + (L.length > 1 ? 's (' + L.length + ')' : '') + ' :</b> ' + L.map(e).join(', ') + '</div>';
   }
   get crGroupe() { return this.state.crGroupe === undefined ? true : !!this.state.crGroupe; }
-  crChips() {
-    const h = React.createElement, sel = this.crSelection(), ouvert = !!this.state.crSelOpen, tous = this.state.clients || [];
+  chipsClients(k) {
+    const h = React.createElement, sel = this.selClients(k), ouvert = !!this.state[k + 'SelOpen'], tous = this.state.clients || [];
     const nom = id => (tous.find(c => c.id === id) || {}).nom || '—';
-    const toggle = id => this.setCrSelection(sel.filter(x => x !== id));
+    const toggle = id => this.setSelClients(k, sel.filter(x => x !== id));
     return sel.length > 1 && !ouvert ? h('div', { className: 'crs-chips' }, h('span', { className: 'crs-chips-l' }, 'Clients affichés :'), ...sel.slice(0, 6).map(id => h('span', { key: id, className: 'crs-chip' }, nom(id), h('button', { type: 'button', 'aria-label': 'Retirer ' + nom(id), onClick: () => toggle(id) }, '×'))),
         sel.length > 6 ? h('span', { className: 'crs-chip' }, '+' + (sel.length - 6)) : null) : null;
   }
-  setCrSelection(L) { this.setState({ crClients: L, crClient: '' }); }
-  filtreClientCr() {
-    const h = React.createElement, s = this.state, sel = this.crSelection(), ouvert = !!s.crSelOpen;
+  crChips() { return this.chipsClients('cr'); }
+  setCrSelection(L) { this.setSelClients('cr', L); }
+  choixClients(k) {
+    const h = React.createElement, s = this.state, sel = this.selClients(k), ouvert = !!s[k + 'SelOpen'];
     const tous = (s.clients || []).slice().sort((a, b) => String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'));
-    const ref = s.crRef || new Date().toISOString().slice(0, 10);
+    const ref = (k === 'cr' && s.crRef) || new Date().toISOString().slice(0, 10);
     const dus = ouvert || sel.length ? Object.fromEntries(tous.map(c => [c.id, this.creancesClient(c, ref).solde])) : {};
-    const q = String(s.crSelQ || '').toLowerCase().trim();
+    const q = String(s[k + 'SelQ'] || '').toLowerCase().trim();
     const vis = tous.filter(c => !q || [c.nom, c.code, c.ville].some(v => String(v || '').toLowerCase().includes(q)));
     const has = id => sel.indexOf(id) >= 0;
-    const toggle = id => this.setCrSelection(has(id) ? sel.filter(x => x !== id) : [...sel, id]);
+    const set = L => this.setSelClients(k, L);
+    const toggle = id => set(has(id) ? sel.filter(x => x !== id) : [...sel, id]);
     const libelle = !sel.length ? 'Tous les clients (' + tous.length + ')' : sel.length === 1 ? ((tous.find(c => c.id === sel[0]) || {}).nom || '1 client') : sel.length + ' clients sélectionnés';
     const nom = id => (tous.find(c => c.id === id) || {}).nom || '—';
     return h('div', { className: 'db-f crs' }, h('span', null, 'Clients'),
-      h('button', { type: 'button', className: 'inp crs-btn' + (sel.length ? ' is-on' : ''), 'aria-expanded': ouvert, onClick: () => this.setState({ crSelOpen: !ouvert, crSelQ: '' }) },
+      h('button', { type: 'button', className: 'inp crs-btn' + (sel.length ? ' is-on' : ''), 'aria-expanded': ouvert, onClick: () => this.setState({ [k + 'SelOpen']: !ouvert, [k + 'SelQ']: '' }) },
         h('span', { className: 'crs-lib' }, libelle), h('span', { 'aria-hidden': true, className: 'crs-car' }, '▾')),
-      sel.length ? h('button', { type: 'button', className: 'bq-x', title: 'Tous les clients', 'aria-label': 'Afficher tous les clients', onClick: () => this.setCrSelection([]) }, '×') : null,
-      ouvert && h('div', { className: 'crs-fond', onClick: () => this.setState({ crSelOpen: false }) }),
+      sel.length ? h('button', { type: 'button', className: 'bq-x', title: 'Tous les clients', 'aria-label': 'Afficher tous les clients', onClick: () => set([]) }, '×') : null,
+      ouvert && h('div', { className: 'crs-fond', onClick: () => this.setState({ [k + 'SelOpen']: false }) }),
       ouvert && h('div', { className: 'crs-pop', role: 'dialog', 'aria-label': 'Choisir les clients' },
-        h('input', { className: 'inp', autoFocus: true, placeholder: 'Rechercher un client…', value: s.crSelQ || '', onChange: e => this.setState({ crSelQ: e.target.value }) }),
+        h('input', { className: 'inp', autoFocus: true, placeholder: 'Rechercher un client…', value: s[k + 'SelQ'] || '', onChange: e => this.setState({ [k + 'SelQ']: e.target.value }) }),
         h('div', { className: 'crs-act' },
-          h('button', { type: 'button', onClick: () => this.setCrSelection([...new Set([...sel, ...vis.map(c => c.id)])]) }, q ? 'Cocher la recherche' : 'Tout cocher'),
-          h('button', { type: 'button', onClick: () => this.setCrSelection(tous.filter(c => dus[c.id] > 0.004).map(c => c.id)) }, 'Clients qui doivent'),
-          h('button', { type: 'button', onClick: () => this.setCrSelection([]) }, 'Aucun (= tous)')),
+          h('button', { type: 'button', onClick: () => set([...new Set([...sel, ...vis.map(c => c.id)])]) }, q ? 'Cocher la recherche' : 'Tout cocher'),
+          h('button', { type: 'button', onClick: () => set(tous.filter(c => dus[c.id] > 0.004).map(c => c.id)) }, 'Clients qui doivent'),
+          h('button', { type: 'button', onClick: () => set([]) }, 'Aucun (= tous)')),
         h('div', { className: 'crs-list' },
           vis.length ? vis.map(c => h('label', { key: c.id, className: 'crs-it' + (has(c.id) ? ' on' : '') },
             h('input', { type: 'checkbox', checked: has(c.id), onChange: () => toggle(c.id) }),
@@ -1835,9 +1843,10 @@ class SonebApp extends React.Component {
             h('span', { className: 'crs-d' + (dus[c.id] > 0.004 ? ' due' : '') }, dus[c.id] > 0.004 ? this.fmt(Math.round(dus[c.id])) : 'soldé')))
             : h('div', { className: 'empty', style: { padding: 14 } }, 'Aucun client ne correspond.')),
         h('div', { className: 'crs-pied' }, h('span', null, sel.length ? sel.length + ' sélectionné(s)' : 'Aucune sélection : tous les clients sont affichés'),
-          h('button', { type: 'button', className: 'crs-ok', onClick: () => this.setState({ crSelOpen: false }) }, 'Valider'))));
+          h('button', { type: 'button', className: 'crs-ok', onClick: () => this.setState({ [k + 'SelOpen']: false }) }, 'Valider'))));
   }
 
+  filtreClientCr() { return this.choixClients('cr'); }
   rCreances() {
     const h = React.createElement, s = this.state, D = this.creancesData(), f = n => this.fmt(Math.round(n)), vue = s.crVue || 'facture';
     const pct = n => D.T.solde > 0 ? Math.round(n / D.T.solde * 100) + ' %' : '—';
