@@ -461,6 +461,14 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .obj-item+.obj-item{border-top:1px solid var(--line);}
 .obj-item span{flex:1;}
 
+/* Onglets des factures clients */
+.ff-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);}
+.ff-tab{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-size:14px;font-weight:650;color:var(--muted);cursor:pointer;}
+.ff-tab:hover{color:var(--ink);}
+.ff-tab.on{color:var(--primary);border-bottom-color:var(--primary);}
+.ff-n{min-width:24px;padding:1px 7px;border-radius:999px;background:var(--surface-3);color:var(--ink-2);font-size:13px;font-weight:700;text-align:center;}
+.ff-tab.on .ff-n{background:var(--primary);color:#fff;}
+
 </style>
 </head>
 <body>
@@ -1512,6 +1520,61 @@ class SonebApp extends React.Component {
       extra || null);
   }
 
+  // Encaissé / reste de chaque facture client (même imputation que le suivi des créances)
+  paiementsFactures() {
+    const M = {};
+    (this.state.clients || []).forEach(c => (this.creancesClient(c, '9999-12-31').toutes || []).forEach(l => { if (l.id) M[l.id] = { regle: l.regle, reste: l.reste }; }));
+    return M;
+  }
+  rFactures() {
+    const h = React.createElement, s = this.state, ventes = s.ventes || [], search = s.search || '', mois = s.facturesMonth || '', onglet = s.factOnglet || 'toutes';
+    const M = this.paiementsFactures(), P = v => M[v.id] || { regle: 0, reste: parseFloat(v.totalHT) || 0 };
+    const impayee = v => P(v).reste > 0.004;
+    const months = [...new Set(ventes.map(v => v.date && v.date.slice(0, 7)).filter(Boolean))].sort();
+    const base = ventes
+      .filter(v => !search || [v.numero, (this.gc(v.clientId) || {}).nom, v.objet, v.poNum].some(x => String(x || '').toLowerCase().includes(search.toLowerCase())))
+      .filter(v => !mois || (v.date && v.date.slice(0, 7) === mois));
+    const nImp = base.filter(impayee).length;
+    const fl = onglet === 'impayees' ? base.filter(impayee) : onglet === 'payees' ? base.filter(v => !impayee(v)) : base;
+    const fact = fl.reduce((t, v) => t + (parseFloat(v.totalHT) || 0), 0);
+    const enc = fl.reduce((t, v) => t + P(v).regle, 0), reste = fl.reduce((t, v) => t + P(v).reste, 0);
+    const imp = fl.filter(impayee), partielles = imp.filter(v => P(v).regle > 0.004).length;
+    const pct = fact > 0 ? Math.round(enc / fact * 100) : 0;
+    const statut = v => { const x = P(v); return x.reste <= 0.004 ? this.badge('Payée', 'green') : x.regle > 0.004 ? this.badge('Partielle', 'amber') : this.badge('Impayée', 'red'); };
+    const tab = (k, l, n) => h('button', { key: k, className: 'ff-tab' + (onglet === k ? ' on' : ''), onClick: () => this.setState({ factOnglet: k }) }, l, h('span', { className: 'ff-n' }, n));
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Factures Clients', ventes.length + ' factures', [this.btn('+ Nouvelle facture (F2)', () => this.openDoc('facture', {}), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        h('div', { className: 'ff-tabs', role: 'tablist' },
+          tab('toutes', 'Toutes', base.length), tab('impayees', 'Impayées', nImp), tab('payees', 'Payées', base.length - nImp)),
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 } },
+          this.sCard('Facturé', this.fmt(fact) + ' MRU', fl.length + ' facture(s)', 'var(--primary)'),
+          this.sCard('Encaissé sur ces factures', this.fmt(enc) + ' MRU', pct + ' % du facturé (règlements et avoirs)', 'var(--success)'),
+          this.sCard('Reste à recouvrer', this.fmt(reste) + ' MRU', reste > 0.004 ? 'Montant encore dû par les clients' : 'Tout est encaissé', 'var(--danger)'),
+          this.sCard('Factures impayées', String(imp.length), partielles ? 'dont ' + partielles + ' partiellement payée(s)' : 'sur ' + fl.length + ' facture(s)', 'var(--warning-ink)')),
+        h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
+          h('input', { placeholder: 'Rechercher…', className: 'search', value: search, onChange: e => this.setState({ search: e.target.value }), style: { padding: '9px 14px', borderRadius: 6, border: '1px solid var(--line-strong)', fontSize: 13, width: 280 } }),
+          h('select', { value: mois, onChange: e => this.setState({ facturesMonth: e.target.value }), style: { padding: '9px 14px', borderRadius: 6, border: '1px solid var(--line-strong)', fontSize: 13, background: 'var(--surface)' } },
+            h('option', { value: '' }, 'Tous les mois'), ...months.map(m => h('option', { key: m, value: m }, this.moisLabel(m)))),
+          mois && this.btn('✕ Effacer', () => this.setState({ facturesMonth: '' }), { background: 'var(--surface-3)', color: 'var(--muted)', padding: '7px 12px', fontSize: 13 }),
+          this.btnGroup([
+            { label: '🖨 Imprimer', fn: () => this.printTableauFactures(fl, mois), bg: 'var(--ink)' },
+            { label: '📊 Excel', fn: () => this.exportFacturesExcel(fl, mois), bg: 'var(--success-ink)' }])),
+        this.tbl([
+          { l: 'N° Facture', k: 'numero' }, { l: 'N° PO', k: 'poNum' }, { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Client', fn: r => (this.gc(r.clientId) || {}).nom || '—' },
+          { l: 'Objet', k: 'objet' }, { l: 'Total HT', r: true, fn: r => this.fmt(r.totalHT) + ' MRU' },
+          { l: 'Encaissé', r: true, fn: r => h('span', { style: { color: P(r).regle > 0 ? 'var(--success)' : 'var(--muted)' } }, this.fmt(P(r).regle)) },
+          { l: 'Reste', r: true, fn: r => h('strong', { style: { color: impayee(r) ? 'var(--danger)' : 'var(--muted)' } }, this.fmt(P(r).reste)) },
+          { l: 'Statut', fn: r => statut(r) },
+          { l: '', fn: r => h('div', { style: { display: 'flex', gap: 4 } },
+              this.btn('✏️', () => this.openDoc('facture', r), { background: 'var(--primary-soft)', color: 'var(--primary)', padding: '4px 8px', fontSize: 13 }),
+              this.btn('🖨', () => this.doPrint('facture', r), { background: 'var(--surface-2)', color: 'var(--primary)', padding: '4px 8px', fontSize: 13 }),
+              this.btn('🚚 BL', () => this.factureToBL(r), { background: 'var(--success-soft)', color: 'var(--success)', padding: '4px 8px', fontSize: 13, fontWeight: 700 }),
+              impayee(r) && this.btn('💰', () => this.openFrm('reglCli', { clientId: r.clientId, factureId: r.id, date: this.today() }), { background: 'var(--success-soft)', color: 'var(--success)', padding: '4px 8px', fontSize: 13 }),
+              this.btn('🗑', () => { if (confirm('Supprimer ?')) this.save({ ventes: this.state.ventes.filter(v => v.id !== r.id) }); }, { background: 'var(--danger-soft)', color: 'var(--danger)', padding: '4px 8px', fontSize: 13 })) }
+        ], fl, onglet === 'impayees' ? 'Aucune facture impayée' + (mois ? ' pour ' + this.moisLabel(mois) : '') + '.' : onglet === 'payees' ? 'Aucune facture payée' + (mois ? ' pour ' + this.moisLabel(mois) : '') + '.' : mois ? 'Aucune facture pour ' + this.moisLabel(mois) + '.' : 'Aucune facture.')));
+  }
+
   rFactFourn() {
     const h = React.createElement, s = this.state, all = s.facturesFournisseurs || [];
     const fl = this.filtreAchats(all, 'factFournMonth');
@@ -1642,7 +1705,7 @@ class SonebApp extends React.Component {
     const n = x => parseFloat(x) || 0, s = this.state, ref = new Date(refISO + 'T00:00:00');
     const dettes = [];
     if (n(c.soldeInitial) > 0) dettes.push({ date: c.soldeInitialDate || ((s.exercice || ref.getFullYear()) + '-01-01'), ref: 'À nouveau ' + (c.soldeInitialExercice || ''), objet: 'Solde reporté', montant: n(c.soldeInitial) });
-    (s.ventes || []).filter(v => v.clientId === c.id && String(v.date || '') <= refISO).forEach(v => dettes.push({ date: v.date, ref: v.numero, objet: v.objet || '', po: v.poNum || '', montant: n(v.totalHT), lignes: v.lignes || [] }));
+    (s.ventes || []).filter(v => v.clientId === c.id && String(v.date || '') <= refISO).forEach(v => dettes.push({ id: v.id, date: v.date, ref: v.numero, objet: v.objet || '', po: v.poNum || '', montant: n(v.totalHT), lignes: v.lignes || [] }));
     dettes.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const regl = (s.reglementsClients || []).filter(r => r.clientId === c.id && String(r.date || '') <= refISO);
     const avs = (s.avoirsClients || []).filter(a => a.clientId === c.id && String(a.date || '') <= refISO);
@@ -3257,44 +3320,6 @@ class SonebApp extends React.Component {
     const noms=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
     const [y,m]=ym.split('-');
     return noms[parseInt(m,10)-1]+' '+y;
-  }
-
-  rFactures() {
-    const h=React.createElement; const {ventes,search,facturesMonth}=this.state;
-    const months=[...new Set(ventes.map(v=>v.date&&v.date.slice(0,7)).filter(Boolean))].sort();
-    const fl=ventes
-      .filter(v=>!search||[v.numero,this.gc(v.clientId)?.nom,v.objet,v.poNum].some(x=>x?.toLowerCase().includes(search.toLowerCase())))
-      .filter(v=>!facturesMonth||(v.date&&v.date.slice(0,7)===facturesMonth));
-    const totFl=fl.reduce((s,v)=>s+(v.totalHT||0),0);
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Factures Clients',ventes.length+' factures',[this.btn('+ Nouvelle facture (F2)',()=>this.openDoc('facture',{}),{background:'var(--primary)',color:'white'})]),
-      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
-        h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}},
-          h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,width:280}}),
-          h('select',{value:facturesMonth||'',onChange:e=>this.setState({facturesMonth:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,background:'var(--surface)'}},
-            h('option',{value:''},'Tous les mois'),
-            ...months.map(m=>h('option',{key:m,value:m},this.moisLabel(m)))
-          ),
-          facturesMonth&&this.btn('✕ Effacer',()=>this.setState({facturesMonth:''}),{background:'var(--surface-3)',color:'var(--muted)',padding:'7px 12px',fontSize:13}),
-          this.btnGroup([
-            {label:'🖨 Imprimer',fn:()=>this.printTableauFactures(fl,facturesMonth),bg:'var(--ink)'},
-            {label:'📊 Excel',fn:()=>this.exportFacturesExcel(fl,facturesMonth),bg:'var(--success-ink)'},
-          ]),
-          facturesMonth&&h('div',{style:{background:'var(--primary-soft)',padding:'8px 16px',borderRadius:6,fontSize:13,fontWeight:700,color:'var(--primary)'}},fl.length+' facture(s) – Total : '+this.fmt(totFl)+' MRU')
-        ),
-        this.tbl([
-          {l:'N° Facture',k:'numero'},{l:'N° PO',k:'poNum'},{l:'Date',fn:r=>this.fmtD(r.date)},{l:'Client',fn:r=>this.gc(r.clientId)?.nom||'—'},
-          {l:'Objet',k:'objet'},{l:'Total HT',r:true,fn:r=>this.fmt(r.totalHT)+' MRU'},{l:'Statut',fn:r=>this.stBadge(r.statut||'Impayé')},
-          {l:'',fn:r=>h('div',{style:{display:'flex',gap:4}},
-            this.btn('✏️',()=>this.openDoc('facture',r),{background:'var(--primary-soft)',color:'var(--primary)',padding:'4px 8px',fontSize:13}),
-            this.btn('🖨',()=>this.doPrint('facture',r),{background:'var(--surface-2)',color:'var(--primary)',padding:'4px 8px',fontSize:13}),
-            this.btn('🚚 BL',()=>this.factureToBL(r),{background:'var(--success-soft)',color:'var(--success)',padding:'4px 8px',fontSize:13,fontWeight:700}),
-            this.btn('💰',()=>this.openFrm('reglCli',{clientId:r.clientId,factureId:r.id,date:this.today()}),{background:'var(--success-soft)',color:'var(--success)',padding:'4px 8px',fontSize:13}),
-            this.btn('🗑',()=>{if(confirm('Supprimer ?'))this.save({ventes:this.state.ventes.filter(v=>v.id!==r.id)});},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})
-          )}
-        ],fl,facturesMonth?'Aucune facture pour '+this.moisLabel(facturesMonth)+'.':'Aucune facture.')
-      )
-    );
   }
 
   rBL() {
