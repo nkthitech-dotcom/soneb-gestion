@@ -433,6 +433,16 @@ textarea.inp{min-height:64px;resize:vertical}
 .dep-villes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
 .dep-ville{padding:3px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--ink)}
 button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hover{border-color:var(--primary);color:var(--primary)}
+/* Magasins */
+.mag-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;padding:4px 16px 16px}
+.mag-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
+.mag-card.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
+.mag-nom{font-weight:800;font-size:14px}
+.mag-resp{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}.mag-resp .inp{flex:1;min-width:0}
+.mag-tot{font-size:13px;color:var(--muted)}
+.mag-th{font-weight:400;font-size:13px;opacity:.8}
+.mag-info{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 14px}.mag-info span{padding:5px 10px;border-radius:7px;background:#F2F6FC;font-size:13px}.mag-info span.on{background:var(--primary-soft);color:var(--primary)}
+.mv-t{display:inline-block;padding:2px 10px;border-radius:12px;font-size:13px;font-weight:700}.mv-t.is-in{background:#d1fae5;color:#047857}.mv-t.is-out{background:#fee2e2;color:#b91c1c}.mv-t.is-tr{background:#E0E7FF;color:#3730A3}
 
 </style>
 </head>
@@ -1311,7 +1321,7 @@ class SonebApp extends React.Component {
     if (!confirm('Créer un Bon de Livraison depuis la facture ' + fac.numero + ' ?')) return;
     const s = this.state, p = s.parametres || {};
     const numero = this.buildNum(p.blPrefixe || 'BL', s.numBL, p.blPad || 4, p.blAnne);
-    const bl = { id: this.uid(), numero, date: this.dateISO(fac.dateLivraison) || this.today(), clientId: fac.clientId, objet: fac.objet, poNum: String(fac.poNum || '').trim(), facRef: fac.numero, lignes: fac.lignes || [], totalHT: fac.totalHT, statut: 'En cours' };
+    const bl = { id: this.uid(), numero, date: this.dateISO(fac.dateLivraison) || this.today(), clientId: fac.clientId, objet: fac.objet, poNum: String(fac.poNum || '').trim(), facRef: fac.numero, magasinId: fac.magasinId || 'principal', lignes: fac.lignes || [], totalHT: fac.totalHT, statut: 'En cours' };
     this.save({ bonsLivraison: [...s.bonsLivraison, bl], numBL: s.numBL + 1 });
     this.flash('success', 'BL N° ' + numero + ' créé' + (bl.poNum ? ' avec le PO ' + bl.poNum : ' (la facture n\'a pas de PO : vous pouvez l\'ajouter sur le BL)'));
     this.setState({ module: 'bonsLivraison' });
@@ -1408,7 +1418,7 @@ class SonebApp extends React.Component {
       upd.facturesFournisseurs = [...s.facturesFournisseurs, { ...rec, id: this.uid(), statut: 'Impayé' }];
       upd.numFF = (s.numFF || 1) + 1;
       if (!bc || !bc.recu) {
-        const entrees = lignes.filter(l => l.produitId && l.qte > 0).map(l => ({ id: this.uid(), type: 'Entrée', date: form.date || this.today(), produitId: l.produitId, qte: l.qte, reference: numero, note: 'Entrée auto – Facture fournisseur ' + numero }));
+        const entrees = lignes.filter(l => l.produitId && l.qte > 0).map(l => ({ id: this.uid(), type: 'Entrée', magasinId: form.magasinId || (bc && bc.magasinId) || 'principal', date: form.date || this.today(), produitId: l.produitId, qte: l.qte, reference: numero, note: 'Entrée auto – Facture fournisseur ' + numero }));
         if (entrees.length) { upd.stockMouvements = [...(s.stockMouvements || []), ...entrees]; msg += ' + ' + entrees.length + ' entrée(s) en stock'; }
       } else msg += ' (stock déjà reçu avec le bon de commande ' + bc.numero + ')';
     }
@@ -1435,7 +1445,7 @@ class SonebApp extends React.Component {
     const lignes = (bc.lignes || []).filter(l => l.produitId && parseFloat(l.qte) > 0);
     if (!confirm('Réceptionner le bon de commande ' + bc.numero + ' ?\n\n' + (lignes.length ? lignes.length + ' entrée(s) de stock vont être créées à la date du jour.' : 'Aucune ligne n\'est liée à un article : le stock ne change pas.'))) return;
     const s = this.state, date = this.today();
-    const entrees = lignes.map(l => ({ id: this.uid(), type: 'Entrée', date, produitId: l.produitId, qte: parseFloat(l.qte) || 0, reference: bc.numero, note: 'Réception BC ' + bc.numero }));
+    const entrees = lignes.map(l => ({ id: this.uid(), type: 'Entrée', magasinId: bc.magasinId || 'principal', date, produitId: l.produitId, qte: parseFloat(l.qte) || 0, reference: bc.numero, note: 'Réception BC ' + bc.numero }));
     const upd = { bonsCommande: s.bonsCommande.map(b => b.id === bc.id ? { ...b, statut: b.statut === 'Facturé' ? 'Facturé' : 'Reçu', recu: date } : b) };
     if (entrees.length) upd.stockMouvements = [...(s.stockMouvements || []), ...entrees];
     this.save(upd);
@@ -1445,7 +1455,7 @@ class SonebApp extends React.Component {
   bcToFF(bc) {
     if (bc.ffRef) return this.flash('error', 'Ce bon de commande est déjà facturé (' + bc.ffRef + ')');
     this.setState({ module: 'factFourn', search: '' });
-    this.openDoc('ff', { fournisseurId: bc.fournisseurId, objet: bc.objet || '', lignes: bc.lignes || [], bcId: bc.id, bcRef: bc.numero });
+    this.openDoc('ff', { fournisseurId: bc.fournisseurId, objet: bc.objet || '', lignes: bc.lignes || [], bcId: bc.id, bcRef: bc.numero, magasinId: bc.magasinId || 'principal' });
   }
 
   supprimerFF(f) {
@@ -1935,6 +1945,125 @@ class SonebApp extends React.Component {
 
   openFrm(type, data) { this.setState({ villeLibre: false, modal: { type }, form: { date: this.today(), ...data }, editId: data.id || null, formLignes: [] }); }
 
+  // ── Magasins de stockage ──
+  magasins() {
+    const L = (this.state.parametres || {}).magasins;
+    return Array.isArray(L) && L.length ? L : [{ id: 'principal', nom: 'Magasin principal', responsable: '' }, { id: 'sidi', nom: 'Magasin Sidi', responsable: 'Sidi' }];
+  }
+  magNom(id) { const m = this.magasins().find(x => x.id === (id || 'principal')); return m ? m.nom : (id || 'Magasin principal'); }
+  saveMagasins(L) { this.save({ parametres: { ...(this.state.parametres || {}), magasins: L } }); }
+
+  stockQte(produitId, magId) {
+    return (this.state.stockMouvements || []).filter(m => m.produitId === produitId).reduce((s, m) => {
+      const q = parseFloat(m.qte) || 0, src = m.magasinId || 'principal';
+      if (m.type === 'Transfert') return magId ? s + (m.versMagasinId === magId ? q : 0) - (src === magId ? q : 0) : s;
+      if (magId && src !== magId) return s;
+      return s + (m.type === 'Sortie' ? -q : q);
+    }, 0);
+  }
+
+  champMagasin(type) {
+    const L = this.magasins(); if (L.length < 2) return null;
+    const h = React.createElement, f = this.state.form || {};
+    const lib = type === 'facture' || type === 'bl' ? 'Magasin de sortie' : 'Magasin de réception';
+    return h('div', { className: 'fld' }, h('label', null, lib),
+      h('select', { className: 'inp', value: f.magasinId || 'principal', onChange: e => this.uf('magasinId', e.target.value) },
+        ...L.map(m => h('option', { key: m.id, value: m.id }, m.nom + (m.responsable ? ' — resp. ' + m.responsable : '')))));
+  }
+
+  rModalMvt() {
+    const h = React.createElement, s = this.state, f = s.form || {}, L = this.magasins();
+    const set = (k, v) => this.setState({ form: { ...this.state.form, [k]: v } });
+    const fld = (l, el) => h('div', { className: 'fld' }, h('label', null, l), el);
+    const inp = (k, o = {}) => h('input', { className: 'inp', type: o.t || 'text', placeholder: o.ph || '', value: f[k] ?? '', onChange: e => set(k, e.target.value) });
+    const selMag = k => h('select', { className: 'inp', value: f[k] || '', onChange: e => set(k, e.target.value) }, h('option', { value: '' }, '— Choisir —'), ...L.map(m => h('option', { key: m.id, value: m.id }, m.nom + (m.responsable ? ' — resp. ' + m.responsable : ''))));
+    const tr = f.type === 'Transfert', p = this.gp(f.produitId);
+    const titre = tr ? 'Transfert entre magasins' : f.type === 'Sortie' ? 'Sortie de stock' : 'Entrée de stock';
+    const enreg = () => {
+      const q = parseFloat(f.qte) || 0;
+      if (!f.produitId || q <= 0) return this.flash('error', 'Produit et quantité requis');
+      if (!f.magasinId) return this.flash('error', 'Choisissez le magasin');
+      if (tr && (!f.versMagasinId || f.versMagasinId === f.magasinId)) return this.flash('error', 'Choisissez un magasin de destination différent');
+      if ((tr || f.type === 'Sortie') && q > this.stockQte(f.produitId, f.magasinId) && !confirm('Stock insuffisant dans ' + this.magNom(f.magasinId) + ' (' + this.fmt(this.stockQte(f.produitId, f.magasinId)) + '). Enregistrer quand même ?')) return;
+      const rec = { id: this.uid(), type: f.type, date: f.date || this.today(), produitId: f.produitId, qte: q, magasinId: f.magasinId, reference: f.reference || '', note: f.note || '', ...(tr ? { versMagasinId: f.versMagasinId } : {}) };
+      this.save({ stockMouvements: [...(s.stockMouvements || []), rec] }); this.closeFrm();
+      this.flash('success', tr ? 'Transfert enregistré : ' + this.fmt(q) + ' de ' + this.magNom(rec.magasinId) + ' vers ' + this.magNom(rec.versMagasinId) : titre + ' enregistrée');
+    };
+    return h('div', { className: 'modal-bg', onMouseDown: e => { if (e.target === e.currentTarget) this.closeFrm(); } },
+      h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': titre },
+        h('div', { className: 'modal-h' }, h('h2', null, titre), h('button', { type: 'button', className: 'ibtn', onClick: () => this.closeFrm(), 'aria-label': 'Fermer' }, this.icon('x', { size: 18 }))),
+        h('div', { className: 'modal-b' },
+          h('div', { className: 'r2' }, fld('Date *', inp('date', { t: 'date' })),
+            fld('Type', h('select', { className: 'inp', value: f.type, onChange: e => set('type', e.target.value) }, ...['Entrée', 'Sortie', 'Transfert'].map(x => h('option', { key: x, value: x }, x === 'Transfert' ? 'Transfert entre magasins' : x === 'Entrée' ? 'Entrée (réapprovisionnement)' : 'Sortie (livraison, perte…)'))))),
+          h('div', { className: 'r2' }, fld(tr ? 'Du magasin *' : 'Magasin *', selMag('magasinId')), tr ? fld('Vers le magasin *', selMag('versMagasinId')) : h('div')),
+          fld('Produit *', h('select', { className: 'inp', value: f.produitId || '', onChange: e => set('produitId', e.target.value) }, h('option', { value: '' }, '— Sélectionner un produit —'), ...(s.produits || []).map(x => h('option', { key: x.id, value: x.id }, x.designation)))),
+          p && h('div', { className: 'mag-info' }, ...L.map(m => h('span', { key: m.id, className: m.id === f.magasinId || m.id === f.versMagasinId ? 'on' : '' }, m.nom + ' : ', h('b', null, this.fmt(this.stockQte(p.id, m.id)) + ' ' + (p.unite || ''))))),
+          h('div', { className: 'r2' }, fld('Quantité *', inp('qte', { t: 'number', ph: '0' })), fld('Référence', inp('reference', { ph: 'N° BL, bon de transfert…' }))),
+          fld('Note', inp('note', { ph: 'Motif, observation…' }))),
+        h('div', { className: 'modal-f' }, this.btn('Annuler', () => this.closeFrm(), { background: 'var(--surface)' }), this.btn('✓ Enregistrer', enreg, { background: 'var(--primary)', color: 'white' }))));
+  }
+
+  rStock() {
+    const h = React.createElement, s = this.state, L = this.magasins(), mf = s.magFiltre || '';
+    const q = String(s.search || '').toLowerCase();
+    const mv = (s.stockMouvements || []).filter(m => !mf || (m.magasinId || 'principal') === mf || m.versMagasinId === mf)
+      .filter(m => !q || [this.gp(m.produitId)?.designation, m.type, m.reference, m.note, this.magNom(m.magasinId)].some(v => String(v || '').toLowerCase().includes(q)))
+      .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const nouv = type => this.setState({ modal: { type: 'mvt' }, editId: null, formLignes: [], form: { type, date: this.today(), magasinId: mf || 'principal', versMagasinId: type === 'Transfert' ? (L.find(m => m.id !== (mf || 'principal')) || {}).id : '' } });
+    const signe = m => { if (m.type !== 'Transfert') return m.type === 'Sortie' ? -1 : 1; if (!mf) return 0; return m.versMagasinId === mf ? 1 : -1; };
+    const prods = (s.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0) || this.stockQte(p.id) !== 0);
+    const edit = (i, k, v) => this.saveMagasins(L.map((m, j) => j === i ? { ...m, [k]: v } : m));
+    const ajouter = () => { const nom = prompt('Nom du nouveau magasin :'); if (!nom) return; const resp = prompt('Responsable du magasin :') || ''; this.saveMagasins([...L, { id: 'mag-' + Date.now().toString(36), nom: nom.trim(), responsable: resp.trim() }]); };
+    const suppr = m => { if ((s.stockMouvements || []).some(x => (x.magasinId || 'principal') === m.id || x.versMagasinId === m.id)) return this.flash('error', 'Ce magasin a des mouvements : il ne peut pas être supprimé'); if (confirm('Supprimer le magasin « ' + m.nom + ' » ?')) this.saveMagasins(L.filter(x => x.id !== m.id)); };
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Gestion de stock', 'Entrées, sorties et transferts, par magasin', [
+        this.btn('🖨 Stock par magasin', () => this.printStockMagasins(), { background: 'var(--surface)' }),
+        this.btn('Transfert', () => nouv('Transfert'), { background: 'var(--surface)' }),
+        this.btn('− Sortie', () => nouv('Sortie'), { background: 'var(--danger)', color: 'white' }),
+        this.btn('+ Entrée', () => nouv('Entrée'), { background: 'var(--success)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        h('section', { className: 'panel' },
+          h('div', { className: 'panel-h' }, h('h2', null, 'Magasins de stockage'), this.btn('+ Ajouter un magasin', ajouter, { background: 'var(--surface)', padding: '4px 10px' })),
+          h('div', { className: 'mag-list' }, ...L.map((m, i) => h('div', { key: m.id, className: 'mag-card' + (mf === m.id ? ' on' : '') },
+            h('input', { className: 'inp mag-nom', 'aria-label': 'Nom du magasin', value: m.nom, onChange: e => edit(i, 'nom', e.target.value) }),
+            h('label', { className: 'mag-resp' }, h('span', null, 'Responsable'), h('input', { className: 'inp', value: m.responsable || '', placeholder: '—', onChange: e => edit(i, 'responsable', e.target.value) })),
+            h('div', { className: 'mag-tot' }, h('span', null, prods.filter(p => this.stockQte(p.id, m.id) > 0).length + ' produit(s) en stock')),
+            h('div', { className: 'btn-row' }, this.btn(mf === m.id ? 'Voir tous' : 'Voir ses mouvements', () => this.setState({ magFiltre: mf === m.id ? '' : m.id }), { background: 'var(--surface)', padding: '3px 9px' }),
+              m.id !== 'principal' && this.btn('🗑', () => suppr(m), { background: 'var(--surface)', padding: '3px 9px' })))))),
+        h('section', { className: 'panel' },
+          h('div', { className: 'panel-h' }, h('h2', null, 'Stock par magasin')),
+          prods.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl' },
+            h('thead', null, h('tr', null, h('th', null, 'Produit'), ...L.map(m => h('th', { key: m.id, className: 'r' }, m.nom, m.responsable ? h('div', { className: 'mag-th' }, 'resp. ' + m.responsable) : null)), h('th', { className: 'r' }, 'Total'))),
+            h('tbody', null, ...prods.map(p => h('tr', { key: p.id }, h('td', null, p.designation), ...L.map(m => { const v = this.stockQte(p.id, m.id); return h('td', { key: m.id, className: 'r', style: { fontWeight: 700, color: v < 0 ? 'var(--danger)' : v > 0 ? 'var(--ink)' : 'var(--muted)' } }, this.fmt(v)); }),
+              h('td', { className: 'r', style: { fontWeight: 800 } }, this.fmt(this.stockQte(p.id)) + ' ' + (p.unite || '')))))))
+            : h('div', { className: 'empty' }, 'Aucun stock enregistré.')),
+        h('div', { className: 'btn-row', style: { alignItems: 'center' } },
+          h('input', { className: 'inp', placeholder: 'Rechercher un mouvement…', 'aria-label': 'Rechercher', value: s.search || '', onChange: e => this.setState({ search: e.target.value }), style: { width: 280 } }),
+          h('label', { className: 'db-f' }, h('span', null, 'Magasin'), h('select', { className: 'inp', value: mf, onChange: e => this.setState({ magFiltre: e.target.value }), style: { width: 'auto' } }, h('option', { value: '' }, 'Tous les magasins'), ...L.map(m => h('option', { key: m.id, value: m.id }, m.nom))))),
+        this.tbl([
+          { l: 'Date', fn: r => this.fmtD(r.date) },
+          { l: 'Type', fn: r => h('span', { className: 'mv-t ' + (r.type === 'Transfert' ? 'is-tr' : r.type === 'Sortie' ? 'is-out' : 'is-in') }, r.type) },
+          { l: 'Magasin', fn: r => r.type === 'Transfert' ? h('span', null, this.magNom(r.magasinId), ' → ', h('b', null, this.magNom(r.versMagasinId))) : this.magNom(r.magasinId) },
+          { l: 'Produit', fn: r => this.gp(r.produitId)?.designation || '—' },
+          { l: 'Quantité', r: true, fn: r => { const sg = signe(r); return h('span', { style: { fontWeight: 700, color: sg > 0 ? 'var(--success)' : sg < 0 ? 'var(--danger)' : 'var(--primary)' } }, (sg > 0 ? '+' : sg < 0 ? '−' : '⇄ ') + this.fmt(r.qte)); } },
+          { l: 'Référence', k: 'reference' }, { l: 'Note', k: 'note' },
+          { l: '', fn: r => this.btn('🗑', () => { if (confirm('Supprimer ce mouvement ?')) { this.save({ stockMouvements: (this.state.stockMouvements || []).filter(m => m.id !== r.id) }); this.flash('success', 'Supprimé'); } }, { background: 'var(--surface)', padding: '4px 8px' }) }
+        ], mv, 'Aucun mouvement de stock.')));
+  }
+
+  printStockMagasins() {
+    const L = this.magasins(), P = (this.state.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0));
+    const css = '*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000;margin-bottom:24px}table{width:100%;border-collapse:collapse}th{background:#1e3a5f;color:#fff;padding:6px 8px;border:1px solid #2d5080}td{border:1px solid #cbd5e1;padding:5px 8px}td.r,th.r{text-align:right}tfoot td{font-weight:700;background:#eef3fb}@media print{body{margin-bottom:0}}';
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Stock par magasin</title><style>' + css + '</style></head><body>' + this.sonebHdr()
+      + '<div style="padding:12px 20px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px"><div style="font-size:19px;font-weight:800">ÉTAT DU STOCK PAR MAGASIN</div><div style="color:#444">Au ' + new Date().toLocaleDateString('fr-FR') + '</div></div>'
+      + '<table><thead><tr><th style="text-align:left">Produit</th>' + L.map(m => '<th class="r">' + m.nom + (m.responsable ? '<br><span style="font-weight:400;font-size:12px">resp. ' + m.responsable + '</span>' : '') + '</th>').join('') + '<th class="r">Total</th></tr></thead><tbody>'
+      + P.map(p => '<tr><td>' + p.designation + '</td>' + L.map(m => '<td class="r">' + this.fmt(this.stockQte(p.id, m.id)) + '</td>').join('') + '<td class="r"><b>' + this.fmt(this.stockQte(p.id)) + ' ' + (p.unite || '') + '</b></td></tr>').join('')
+      + '</tbody></table>'
+      + '<div style="margin-top:36px;display:flex;justify-content:space-around">' + L.map(m => '<div style="text-align:center;min-width:180px"><div style="font-weight:700">' + m.nom + '</div><div style="color:#444">Responsable : ' + (m.responsable || '—') + '</div><div style="margin-top:40px;border-top:1px solid #555;padding-top:4px;font-size:13px">Visa</div></div>').join('') + '</div>'
+      + '</div></body></html>';
+    this.openPrintWindow(html);
+  }
+
   cSolde(cId) {
     const cl = this.gc(cId);
     const d = this.state.ventes.filter(v => v.clientId === cId).reduce((s, v) => s + (v.totalHT || 0), 0);
@@ -1975,13 +2104,13 @@ class SonebApp extends React.Component {
     const st = this.state, debut = N1 + '-01-01';
     const cls = st.clients.map(cl => ({ ...cl, soldeInitial: r2(this.cSolde(cl.id)), soldeInitialExercice: N, soldeInitialDate: debut }));
     const frs = st.fournisseurs.map(f => ({ ...f, soldeInitial: r2(this.fSolde(f.id)), soldeInitialExercice: N, soldeInitialDate: debut }));
-    const deps = st.produits.map(p => ({ id: 'dep-' + p.id, type: 'Départ', date: debut, produitId: p.id, qte: r2(this.stockQte(p.id)), reference: 'À NOUVEAU', note: 'Stock reporté de l\'exercice ' + N })).filter(m => m.qte !== 0);
+    const deps = st.produits.flatMap(p => this.magasins().map(m => ({ id: 'dep-' + p.id + (m.id === 'principal' ? '' : '@' + m.id), type: 'Départ', magasinId: m.id, date: debut, produitId: p.id, qte: r2(this.stockQte(p.id, m.id)), reference: 'À NOUVEAU', note: 'Stock reporté de l\'exercice ' + N + ' – ' + m.nom }))).filter(m => m.qte !== 0);
     const nCli = cls.filter(x => x.soldeInitial).length, totCli = cls.reduce((s, x) => s + x.soldeInitial, 0);
     const nFrn = frs.filter(x => x.soldeInitial).length, totFrn = frs.reduce((s, x) => s + x.soldeInitial, 0);
     let msg = (suivant ? 'Clôturer à nouveau l\'exercice ' + N + ' et mettre à jour les reports dans ' + N1 + ' ?' : 'Clôturer l\'exercice ' + N + ' et ouvrir l\'exercice ' + N1 + ' ?')
       + '\n\n- Soldes clients reportés : ' + nCli + ' client(s), total ' + this.fmt(totCli) + ' MRU'
       + '\n- Soldes fournisseurs reportés : ' + nFrn + ' fournisseur(s), total ' + this.fmt(totFrn) + ' MRU'
-      + '\n- Stock de départ ' + N1 + ' : ' + deps.length + ' produit(s)'
+      + '\n- Stock de départ ' + N1 + ' : ' + deps.length + ' ligne(s) produit × magasin'
       + (suivant ? '\n- Les documents déjà saisis en ' + N1 + ' ne sont pas modifiés' : '\n- Numérotation des documents ' + N1 + ' : repart à 1')
       + '\n- L\'exercice ' + N + ' passe en consultation seule (un administrateur peut le rouvrir)';
     if (new Date() < new Date(N1, 0, 1)) msg += '\n\nAttention : nous sommes encore en ' + N + '. Après la clôture, les nouveaux documents seront enregistrés dans l\'exercice ' + N1 + '.';
@@ -2808,7 +2937,7 @@ class SonebApp extends React.Component {
   }
 
   livrerBL(bl) {
-    const sorties=(bl.lignes||[]).filter(l=>l.produitId&&l.qte>0).map(l=>({id:this.uid(),type:'Sortie',date:bl.date||this.today(),produitId:l.produitId,qte:parseFloat(l.qte)||0,reference:bl.numero,note:'Livraison BL '+bl.numero}));
+    const sorties=(bl.lignes||[]).filter(l=>l.produitId&&l.qte>0).map(l=>({id:this.uid(),type:'Sortie',magasinId:bl.magasinId||'principal',date:bl.date||this.today(),produitId:l.produitId,qte:parseFloat(l.qte)||0,reference:bl.numero,note:'Livraison BL '+bl.numero}));
     const upd={bonsLivraison:this.state.bonsLivraison.map(b=>b.id===bl.id?{...b,statut:'Livré'}:b)};
     if(sorties.length) upd.stockMouvements=[...(this.state.stockMouvements||[]),...sorties];
     this.save(upd);
@@ -3131,35 +3260,6 @@ class SonebApp extends React.Component {
         ],rows),
         fourn&&rows.length===0&&h('div',{style:{background:'var(--surface)',borderRadius:8,border:'1px solid var(--line)',padding:40,textAlign:'center',color:'var(--subtle)',fontSize:13}},'Aucun mouvement sur cette période.'),
         !fourn&&h('div',{style:{background:'var(--surface)',borderRadius:8,border:'1px solid var(--line)',padding:60,textAlign:'center',color:'var(--subtle)',fontSize:14}},'Sélectionnez un fournisseur pour afficher son relevé.')
-      )
-    );
-  }
-
-  stockQte(produitId) {
-    return (this.state.stockMouvements||[]).filter(m=>m.produitId===produitId).reduce((s,m)=>s+(m.type==='Sortie'?-m.qte:m.qte),0);
-  }
-
-  rStock() {
-    const h=React.createElement; const {produits,stockMouvements,search}=this.state;
-    const fl=(stockMouvements||[]).filter(m=>!search||[this.gp(m.produitId)?.designation,m.type,m.reference,m.note].some(v=>v?.toLowerCase().includes(search.toLowerCase())));
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Gestion de Stock','Entrées et sorties de stock',[
-        this.btn('+ Entrée Stock',()=>this.openFrm('stockMvt',{type:'Entrée',date:this.today()}),{background:'var(--success)',color:'white'}),
-        this.btn('+ Sortie Stock',()=>this.openFrm('stockMvt',{type:'Sortie',date:this.today()}),{background:'var(--danger)',color:'white'}),
-      ]),
-      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:14}},
-        h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}},
-          h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line)',fontSize:13,width:300}})
-        ),
-        this.tbl([
-          {l:'Date',fn:r=>this.fmtD(r.date)},
-          {l:'Type',fn:r=>h('span',{style:{padding:'2px 10px',borderRadius:12,fontSize:13,fontWeight:700,background:r.type==='Entrée'?'var(--success-soft)':'var(--danger-soft)',color:r.type==='Entrée'?'var(--success)':'var(--danger)'}},r.type)},
-          {l:'Produit',fn:r=>this.gp(r.produitId)?.designation||'—'},
-          {l:'Quantité',r:true,fn:r=>h('span',{style:{fontWeight:700,color:r.type==='Entrée'?'var(--success)':'var(--danger)'}},(r.type==='Entrée'?'+':'-')+this.fmt(r.qte))},
-          {l:'Référence',k:'reference'},
-          {l:'Note',k:'note'},
-          {l:'',fn:r=>this.btn('🗑',()=>{if(confirm('Supprimer ?')){this.save({stockMouvements:(this.state.stockMouvements||[]).filter(m=>m.id!==r.id)});this.flash('success','Supprimé');}},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})}
-        ],fl,'Aucun mouvement de stock.')
       )
     );
   }
@@ -3632,7 +3732,7 @@ class SonebApp extends React.Component {
     const newId=this.uid();
     const upd={ventes:editId?ventes.map(v=>v.id===editId?{...rec,id:editId}:v):[...ventes,{...rec,id:newId,statut:'Impayé'}],...(editId?{}:{numFacture:numFacture+1})};
     if(!editId){
-      const sorties=formLignes.filter(l=>l.produitId&&l.qte>0).map(l=>({id:this.uid(),type:'Sortie',date:form.date||this.today(),produitId:l.produitId,qte:parseFloat(l.qte)||0,reference:numero,note:'Sortie auto – Facture '+numero}));
+      const sorties=formLignes.filter(l=>l.produitId&&l.qte>0).map(l=>({id:this.uid(),type:'Sortie',magasinId:form.magasinId||'principal',date:form.date||this.today(),produitId:l.produitId,qte:parseFloat(l.qte)||0,reference:numero,note:'Sortie auto – Facture '+numero}));
       if(sorties.length) upd.stockMouvements=[...(stockMouvements||[]),...sorties];
     }
     this.save(upd); this.closeFrm();
@@ -3698,6 +3798,7 @@ class SonebApp extends React.Component {
     const h=React.createElement;
     const {modal,form,formLignes,clients,fournisseurs,produits,ventes,facturesFournisseurs}=this.state;
     if(!modal) return null;
+    if(modal.type==='mvt') return this.rModalMvt();
 
     const wrap=(title,content,onSave,wide=false)=>h('div',{className:'modal-bg',onMouseDown:e=>{if(e.target===e.currentTarget)this.closeFrm();}},
       h('div',{className:'modal'+(wide?' wide':''),role:'dialog','aria-modal':true,'aria-label':title},
@@ -3775,6 +3876,7 @@ class SonebApp extends React.Component {
         h('div',null,
           R2(FLD('Date *',INP('date',{t:'date'})),FLD('N° Document (auto/manuel)',INP('numero',{ph:'Généré automatiquement'}))),
           (this.estAchat(modal.type)?FLD('Fournisseur *',SEL('fournisseurId',fournisseurs.map(f=>({v:f.id,l:f.nom})),'— Sélectionner un fournisseur —')):FLD('Client *',SEL('clientId',clients.map(c=>({v:c.id,l:c.nom})),'— Sélectionner un client —'))),this.estAchat(modal.type)&&this.champsAchat(modal.type,{FLD,INP,SEL,R2}),
+          (modal.type==='facture'||modal.type==='bl'||modal.type==='ff'||modal.type==='bc')&&this.champMagasin(modal.type),
           (modal.type==='facture'||modal.type==='devis'||modal.type==='bl')&&(modal.type==='facture'?R2(FLD('N° Bon de Commande (PO)',INP('poNum',{ph:'Ex: 165/004216'})),FLD('Date de livraison',INP('dateLivraison',{ph:'Ex : 18/12/2026 ou du 01 au 28/02/2026'}))):FLD('N° Bon de Commande (PO)',INP('poNum',{ph:'Ex: 165/004216'}))),
           modal.type==='bl'&&FLD('Référence Facture',INP('facRef',{ph:'FAC-0062'})),
           modal.type==='avoir'&&clientFactures.length>0&&FLD('Facture liée (optionnel)',SEL('factureId',clientFactures.map(v=>({v:v.id,l:v.numero+' – '+this.fmt(v.totalHT)+' MRU'})),'— Avoir général (aucune facture précise) —')),
