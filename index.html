@@ -1223,9 +1223,18 @@ class SonebApp extends React.Component {
       c.listen();
     }
     this._onKey = e => {
+      if ((e.key === 'F1' || e.key === 'F2') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (this.state.modal) return;
+        if (e.key === 'F1') { this.setState({ module: 'clients', navOpen: false }); this.openFrm('client', {}); }
+        else { this.setState({ module: 'factures', navOpen: false }); this.openDoc('facture', {}); }
+        return;
+      }
       if (e.key !== 'Escape') return;
       if (this.state.modal) this.closeFrm(); else if (this.state.navOpen) this.setState({ navOpen: false });
     };
+    this._onHelp = e => e.preventDefault();
+    window.addEventListener('help', this._onHelp);
     window.addEventListener('keydown', this._onKey);
     this._onResize = () => { clearTimeout(this._rzT); this._rzT = setTimeout(() => { if (this.state.module === 'dashboard' || !this.state.module) this.setState({ vw: window.innerWidth }); }, 200); };
     window.addEventListener('resize', this._onResize);
@@ -2742,7 +2751,7 @@ class SonebApp extends React.Component {
     const h=React.createElement; const {clients,search}=this.state;
     const fl=clients.filter(c=>!search||[c.nom,c.telephone,c.code,c.nif].some(v=>v?.toLowerCase().includes(search.toLowerCase())));
     return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Clients',clients.length+' clients enregistrés',[this.btn('+ Nouveau Client',()=>this.openFrm('client',{}),{background:'var(--primary)',color:'white'})]),
+      this.pgHdr('Clients',clients.length+' clients enregistrés',[this.btn('+ Nouveau client (F1)',()=>this.openFrm('client',{}),{background:'var(--primary)',color:'white'})]),
       h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
         h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,width:360}}),
         this.tbl([
@@ -2821,7 +2830,7 @@ class SonebApp extends React.Component {
       .filter(v=>!facturesMonth||(v.date&&v.date.slice(0,7)===facturesMonth));
     const totFl=fl.reduce((s,v)=>s+(v.totalHT||0),0);
     return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Factures Clients',ventes.length+' factures',[this.btn('+ Nouvelle Facture',()=>this.openDoc('facture',{}),{background:'var(--primary)',color:'white'})]),
+      this.pgHdr('Factures Clients',ventes.length+' factures',[this.btn('+ Nouvelle facture (F2)',()=>this.openDoc('facture',{}),{background:'var(--primary)',color:'white'})]),
       h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
         h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap'}},
           h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,width:280}}),
