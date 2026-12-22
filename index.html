@@ -456,6 +456,11 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .es-tab.on{background:var(--primary);border-color:var(--primary);color:#fff;}
 .es-tab.on small{color:rgba(255,255,255,.8);}
 
+.obj-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+.obj-item{display:flex;align-items:center;gap:4px;padding:7px 8px 7px 14px;font-size:13px;font-weight:600;color:var(--ink);background:var(--surface);}
+.obj-item+.obj-item{border-top:1px solid var(--line);}
+.obj-item span{flex:1;}
+
 </style>
 </head>
 <body>
@@ -1586,8 +1591,38 @@ class SonebApp extends React.Component {
       ));
   }
 
+  get OBJETS_DEFAUT() {
+    return ['EAU MINERALE - MANA BENICHAB', ...['BUS PARC', 'GUEST HOUSE', 'TASIAST', 'VILLA', 'TBS', 'MAINTENANCE'].map(x => 'Eau Minérales MANA BENICHAB – ' + x)];
+  }
   objetsVente() {
-    return ['BUS PARC', 'GUEST HOUSE', 'TASIAST', 'VILLA', 'TBS', 'MAINTENANCE'].map(x => 'Eau Minérales MANA BENICHAB – ' + x);
+    const L = (this.state.parametres || {}).objets;
+    return Array.isArray(L) ? L : this.OBJETS_DEFAUT;
+  }
+  saveObjets(L) { this.save({ parametres: { ...(this.state.parametres || {}), objets: L } }); }
+  cardObjets(isAdmin) {
+    const h = React.createElement, L = this.objetsVente();
+    const ajouter = () => {
+      const n = (prompt('Nouvel objet pour les devis, factures et bons de livraison :') || '').trim();
+      if (!n) return;
+      if (L.some(b => b.toLowerCase() === n.toLowerCase())) return this.flash('error', 'Cet objet est déjà dans la liste');
+      this.saveObjets([...L, n]); this.flash('success', 'Objet ajouté à la liste');
+    };
+    const renommer = b => { const n = (prompt('Modifier l\'objet :', b) || '').trim(); if (n && n !== b) this.saveObjets(L.map(x => x === b ? n : x)); };
+    const retirer = b => { if (confirm('Retirer « ' + b + ' » de la liste ?\nLes documents déjà saisis gardent leur objet.')) this.saveObjets(L.filter(x => x !== b)); };
+    const monter = i => { if (i < 1) return; const M = L.slice(); [M[i - 1], M[i]] = [M[i], M[i - 1]]; this.saveObjets(M); };
+    return h('section', { className: 'card' },
+      h('h2', null, 'Objets des devis, factures et bons de livraison'),
+      h('p', { className: 'lead' }, 'Liste proposée dans le champ « Objet ». « Autre objet (saisir)… » reste disponible pour un objet ponctuel.'),
+      h('div', { className: 'obj-list' },
+        ...L.map((b, i) => h('div', { key: b, className: 'obj-item' },
+          h('span', null, b),
+          isAdmin && i > 0 && h('button', { className: 'bq-x', title: 'Monter', onClick: () => monter(i) }, '↑'),
+          isAdmin && h('button', { className: 'bq-x', title: 'Modifier', onClick: () => renommer(b) }, '✎'),
+          isAdmin && h('button', { className: 'bq-x', title: 'Retirer', onClick: () => retirer(b) }, '×'))),
+        !L.length && h('span', { style: { color: 'var(--muted)', fontSize: 13 } }, 'Aucun objet dans la liste.')),
+      isAdmin && h('div', { className: 'btn-row', style: { marginTop: 14 } },
+        this.btn('+ Ajouter un objet', ajouter, { background: 'var(--surface)' }),
+        (this.state.parametres || {}).objets && this.btn('Revenir à la liste d\'origine', () => { if (confirm('Revenir à la liste d\'origine des objets ?')) this.saveObjets(this.OBJETS_DEFAUT); }, { background: 'var(--surface)' })));
   }
 
   champObjet() {
@@ -2801,6 +2836,7 @@ class SonebApp extends React.Component {
           )
         ))
       ),
+      this.cardObjets(isAdmin),
       this.cardBanques(isAdmin),
       h('section', { className: 'card' },
         h('h2', null, 'Cachet et signature'),
