@@ -1,6 +1,6 @@
 /* SONEB — service worker : ouvre l'application même sans connexion.
    Les données passent toujours par Supabase (jamais mises en cache ici). */
-const CACHE = 'soneb-v1';
+const CACHE = 'soneb-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,7 +18,7 @@ self.addEventListener('fetch', e => {
   // page de l'application : réseau d'abord (toujours la dernière version), copie locale si hors ligne
   if (req.mode === 'navigate' || (url.origin === self.location.origin && /\/(index\.html)?$/.test(url.pathname))) {
     e.respondWith(
-      fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return res; })
+      fetch(req, { cache: 'no-cache' }).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return res; })
         .catch(() => caches.match('./index.html'))
     );
     return;
