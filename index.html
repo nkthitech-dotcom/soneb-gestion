@@ -517,6 +517,35 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .rap-b{min-width:90px;}
 .rap-b i{display:block;height:10px;border-radius:5px;background:var(--primary);min-width:2px;}
 
+/* Indicateur de connexion et de synchronisation */
+.sync-w{position:relative;}
+.sync{cursor:pointer;font:inherit;font-size:13px;font-weight:600;}
+.sync .sync-net{font-weight:750;color:var(--ink);}
+.sync .sync-sep{color:var(--muted);}
+.sync.is-on .sync-net{color:var(--success-ink, var(--success));}
+.sync.offline{border-color:var(--warning);background:var(--warning-soft, #fff7e6);}
+.sync.offline .sync-net{color:var(--warning-ink, #92400e);}
+.sync.pending i{background:var(--warning);}
+.sync.warn{box-shadow:0 0 0 2px var(--warning) inset;}
+.sync-pop{position:absolute;right:0;top:calc(100% + 8px);z-index:41;width:330px;max-width:92vw;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 14px 36px rgba(15,23,42,.2);padding:14px;display:flex;flex-direction:column;gap:8px;font-size:13px;}
+.sync-row{display:flex;justify-content:space-between;gap:12px;color:var(--ink-2);}
+.sync-row b{color:var(--ink);text-align:right;}
+.sync-row b.ok{color:var(--success);} .sync-row b.off{color:var(--warning-ink, #92400e);}
+.sync-det{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:4px;}
+.sync-det-t{font-weight:750;color:var(--ink);}
+.sync-err{margin:0;padding:8px 10px;border-radius:8px;background:var(--danger-soft);color:var(--danger);}
+.sync-warn{padding:8px 10px;border-radius:8px;background:var(--warning-soft, #fff7e6);color:var(--warning-ink, #92400e);}
+.sync-warn p{margin:4px 0;} .sync-warn ul{margin:0;padding-left:18px;}
+.sync-note{margin:0;color:var(--muted);line-height:1.45;}
+.offline-bar{display:flex;align-items:center;gap:10px;padding:8px 20px;background:var(--warning-soft, #fff7e6);border-bottom:1px solid var(--warning);color:var(--warning-ink, #92400e);font-size:13px;}
+.offline-bar svg{flex:none;}
+@media (max-width: 760px){
+  .sync span.sync-net{display:inline}
+  .sync span.sync-sep,.sync span.sync-st{display:none}
+  .offline-bar{padding:8px 12px;}
+}
+.sync-renum{display:block;margin:4px 0 6px;border:1px solid currentColor;background:none;color:inherit;border-radius:6px;padding:3px 8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+
 </style>
 </head>
 <body>
@@ -863,8 +892,72 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     return '{' + ks.map(function (k) { return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
   }
   function chunks(a, n) { var out = []; for (var i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; }
-  function lsGet(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota / privé */ } }
+  function lsRaw(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function lsPut(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { try { localStorage.removeItem(k); } catch (x) {} return false; } }
+
+  /* Stockage hors ligne sur l'appareil : IndexedDB (plusieurs centaines de Mo) avec copie
+     de secours dans localStorage pour la file d'attente. Lecture synchrone depuis la mémoire. */
+  var Store = {
+    mem: {}, db: null, MIRROR: {},
+    open: function () {
+      return new Promise(function (res) {
+        try {
+          if (!window.indexedDB) return res(null);
+          var rq = indexedDB.open('soneb-hors-ligne', 1);
+          rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };
+          rq.onsuccess = function () { res(rq.result); };
+          rq.onerror = rq.onblocked = function () { res(null); };
+          setTimeout(function () { res(null); }, 4000);
+        } catch (e) { res(null); }
+      });
+    },
+    idbGet: function (k) {
+      var db = this.db;
+      return new Promise(function (res) {
+        try { var r = db.transaction('kv', 'readonly').objectStore('kv').get(k); r.onsuccess = function () { res(r.result === undefined ? null : r.result); }; r.onerror = function () { res(null); }; }
+        catch (e) { res(null); }
+      });
+    },
+    idbPut: function (k, v) {
+      var db = this.db;
+      if (!db) return Promise.resolve(false);
+      return new Promise(function (res) {
+        try {
+          var tx = db.transaction('kv', 'readwrite'), os = tx.objectStore('kv');
+          if (v === null || v === undefined) os.delete(k); else os.put(v, k);
+          tx.oncomplete = function () { res(true); }; tx.onerror = tx.onabort = function () { res(false); };
+        } catch (e) { res(false); }
+      });
+    },
+    ready: async function (keys, mirror) {
+      if (this._ready) return this._ready;
+      var self = this;
+      this._ready = (async function () {
+        (mirror || []).forEach(function (k) { self.MIRROR[k] = 1; });
+        self.db = await self.open();
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i], a = self.db ? await self.idbGet(k) : null, b = lsRaw(k);
+          var v = a && b ? ((b.at || 0) > (a.at || 0) ? b : a) : (a || b);
+          self.mem[k] = v || null;
+          if (self.db && v && v !== a) await self.idbPut(k, v);
+          if (self.db && b && !self.MIRROR[k]) { try { localStorage.removeItem(k); } catch (e) {} }
+        }
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+        return !!self.db;
+      })();
+      return this._ready;
+    },
+    get: function (k) { return k in this.mem ? this.mem[k] : lsRaw(k); },
+    set: function (k, v) {
+      this.mem[k] = v;
+      var p = this.idbPut(k, v);
+      if (!this.db || this.MIRROR[k]) lsPut(k, v);
+      return p;
+    },
+    del: function (k) { delete this.mem[k]; this.idbPut(k, null); try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  function lsGet(k) { return Store.get(k); }
+  function lsSet(k, v) { return Store.set(k, v); }
   function frErr(e) {
     var m = (e && (e.message || e.error_description || e.msg)) || String(e || 'Erreur inconnue');
     if (/Invalid login credentials/i.test(m)) return 'Email ou mot de passe incorrect.';
@@ -881,7 +974,9 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
 
   var Cloud = {
     sb: sb, COLLECTIONS: COLLECTIONS, SETTINGS: SETTINGS, frErr: frErr,
+    store: Store, LS_CACHE: LS_CACHE, LS_PENDING: LS_PENDING,
     user: null, role: null, status: 'idle', error: null, lastSync: null, offlineStart: false,
+    online: navigator.onLine !== false, doublons: [], horsLigneIds: new Set(), authLost: false,
     exercice: null, exercices: [],
     snap: {}, settingSnap: {},
     ops: { up: new Map(), del: new Map(), set: new Map() },
@@ -890,7 +985,8 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     app: null, _timer: null, _retry: 0, _cacheTimer: null, _channel: null,
 
     info: function () {
-      return { status: this.status, error: this.error, lastSync: this.lastSync, pending: this.pendingCount(),
+      return { status: this.status, error: this.error, lastSync: this.lastSync, pending: this.pendingCount(), online: this.online,
+        detail: this.pendingDetail(), doublons: this.doublons, authLost: this.authLost, stockage: this.store.db ? 'IndexedDB' : 'localStorage',
         email: this.user && this.user.email, role: this.role, offlineStart: this.offlineStart,
         exercice: this.exercice, exercices: this.exercices, readOnly: this.readOnly(), dernier: this.dernierExercice() };
     },
@@ -962,6 +1058,14 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       } catch (e) { this.exercice = prev; throw new Error(frErr(e)); }
     },
     pendingCount: function () { return this.ops.up.size + this.ops.del.size + this.ops.set.size; },
+    pendingDetail: function () {
+      var d = {};
+      this.ops.up.forEach(function (o) { d[o.collection] = (d[o.collection] || 0) + 1; });
+      this.ops.del.forEach(function (o) { d[o.collection] = (d[o.collection] || 0) + 1; });
+      if (this.ops.set.size) d._reglages = this.ops.set.size;
+      return d;
+    },
+    setOnline: function (v) { if (this.online !== v) { this.online = v; this.emit(); } },
     subscribe: function (fn) { var s = this; s.listeners.add(fn); fn(s.info()); return function () { s.listeners.delete(fn); }; },
     emit: function () { var i = this.info(); this.listeners.forEach(function (fn) { try { fn(i); } catch (e) {} }); },
     setStatus: function (st, err) { this.status = st; if (err !== undefined) this.error = err; this.emit(); },
@@ -979,7 +1083,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     },
     signOut: async function () {
       try { await sb.auth.signOut(); } catch (e) {}
-      try { localStorage.removeItem(LS_CACHE); } catch (e) {}
+      if (!this.pendingCount()) Store.del(LS_CACHE);
       location.reload();
     },
     membership: async function () {
@@ -1040,9 +1144,30 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       });
       PER_YEAR.forEach(function (k) { if (!(k in state)) state[k] = k === 'inventaireActif' ? null : 1; });
       SETTINGS.forEach(function (k) { if (!(k in self.settingSnap)) self.settingSnap[k] = undefined; });
+      this.applyPending(state, annee);
       this.lastSync = new Date();
       this.writeCache(state);
       return { state: state, initialized: initialized || recs.length > 0 };
+    },
+    applyPending: function (state, annee) {
+      var self = this, ex = String(annee || this.exercice);
+      this.ops.up.forEach(function (o) {
+        if (String(o.exercice) !== ex || !state[o.collection]) return;
+        var arr = state[o.collection], i = arr.findIndex(function (x) { return x && String(x.id) === String(o.id); });
+        if (i >= 0) arr[i] = o.data; else arr.push(o.data);
+        (self.snap[o.collection] || (self.snap[o.collection] = new Map())).set(String(o.id), canon(o.data));
+      });
+      this.ops.del.forEach(function (o) {
+        if (String(o.exercice) !== ex || !state[o.collection]) return;
+        state[o.collection] = state[o.collection].filter(function (x) { return !x || String(x.id) !== String(o.id); });
+        if (self.snap[o.collection]) self.snap[o.collection].delete(String(o.id));
+      });
+      this.ops.set.forEach(function (o) {
+        var k = o.key, at = k.indexOf('@');
+        if (at >= 0) { if (k.slice(at + 1) !== ex) return; k = k.slice(0, at); }
+        if (SETTINGS.indexOf(k) >= 0) { state[k] = o.value; self.settingSnap[k] = canon(o.value); }
+      });
+      return state;
     },
     loadCache: function () {
       var c = lsGet(LS_CACHE);
@@ -1057,13 +1182,23 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       this.lastSync = c.at ? new Date(c.at) : null;
       return c.state;
     },
+    // utilisateur de la dernière session enregistrée sur l'appareil (démarrage sans réseau)
+    storedUser: function () {
+      try {
+        var raw = JSON.parse(localStorage.getItem('soneb-auth') || 'null');
+        var u = raw && (raw.user || (raw.currentSession && raw.currentSession.user));
+        if (u && u.id) return u;
+      } catch (e) {}
+      var c = lsGet(LS_CACHE);
+      return c && c.uid ? { id: c.uid, email: c.email || '' } : null;
+    },
     writeCache: function (state) {
       if (!this.user) return;
       var snap = {}, self = this;
       COLLECTIONS.forEach(function (k) { snap[k] = self.snap[k] ? Array.from(self.snap[k].entries()) : []; });
       var keep = {};
       COLLECTIONS.concat(SETTINGS).forEach(function (k) { if (state[k] !== undefined) keep[k] = state[k]; });
-      lsSet(LS_CACHE, { uid: this.user.id, exercice: this.exercice, exercices: this.exercices, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
+      lsSet(LS_CACHE, { uid: this.user.id, email: this.user.email || '', exercice: this.exercice, exercices: this.exercices, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
     },
     scheduleCache: function () {
       var self = this; clearTimeout(this._cacheTimer);
@@ -1082,8 +1217,8 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     },
     savePending: function () {
       if (!this.user) return;
-      if (!this.pendingCount()) { try { localStorage.removeItem(LS_PENDING); } catch (e) {} return; }
-      lsSet(LS_PENDING, { uid: this.user.id, up: Array.from(this.ops.up.values()), del: Array.from(this.ops.del.values()), set: Array.from(this.ops.set.values()) });
+      if (!this.pendingCount()) { Store.del(LS_PENDING); return; }
+      lsSet(LS_PENDING, { uid: this.user.id, at: Date.now(), up: Array.from(this.ops.up.values()), del: Array.from(this.ops.del.values()), set: Array.from(this.ops.set.values()) });
     },
     push: function (updates) {
       var self = this, changed = false;
@@ -1115,8 +1250,9 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     },
     flush: async function () {
       if (this._flushing) { this._again = true; return; }
-      if (!this.pendingCount()) { this.setStatus(navigator.onLine === false ? 'offline' : 'synced'); return; }
-      if (navigator.onLine === false) { this.setStatus('offline'); return; }
+      if (!this.pendingCount()) { this.setStatus(this.online && navigator.onLine !== false ? 'synced' : 'offline'); return; }
+      if (navigator.onLine === false || !this.online) { this.setOnline(false); this.setStatus('offline'); this.armProbe(); return; }
+      if (this.authLost) { this.setStatus('error', this.error); return; }
       this._flushing = true; this.setStatus('saving');
       var self = this, failed = null;
       var ups = Array.from(this.ops.up.entries()), dels = Array.from(this.ops.del.entries()), sets = Array.from(this.ops.set.entries());
@@ -1129,7 +1265,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
           res = await sb.from('soneb_records').upsert(part.map(function (e) { return { exercice: e[1].exercice, collection: e[1].collection, id: e[1].id, data: e[1].data }; }), { onConflict: 'exercice,collection,id' });
           part.forEach(function (e) { self.inflight.delete(e[0]); });
           if (res.error) throw res.error;
-          part.forEach(function (e) { if (self.ops.up.get(e[0]) === e[1]) self.ops.up.delete(e[0]); });
+          part.forEach(function (e) { if (self._apresCoupure) self.horsLigneIds.add(e[1].collection + SEP + e[1].id); if (self.ops.up.get(e[0]) === e[1]) self.ops.up.delete(e[0]); });
         }
         var byCol = {};
         dels.forEach(function (e) { var g = e[1].exercice + SEP + e[1].collection; (byCol[g] = byCol[g] || []).push(e); });
@@ -1146,6 +1282,16 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
           }
         }
         if (sets.length) {
+          // compteurs de numérotation : on garde le plus grand (autre poste ayant numéroté entre-temps)
+          var numK = sets.filter(function (e) { return /^num[A-Z]/.test(e[1].key); }).map(function (e) { return e[1].key; });
+          if (numK.length) {
+            var rs = await sb.from('soneb_settings').select('key,value').in('key', numK);
+            if (rs.error) throw rs.error;
+            (rs.data || []).forEach(function (row) {
+              var e = sets.find(function (x) { return x[1].key === row.key; }), rv = parseInt(row.value, 10) || 0;
+              if (e && rv > (parseInt(e[1].value, 10) || 0)) { e[1].value = rv; self.adoptSetting(row.key, rv); }
+            });
+          }
           res = await sb.from('soneb_settings').upsert(sets.map(function (e) { return { key: e[1].key, value: e[1].value }; }), { onConflict: 'key' });
           if (res.error) throw res.error;
           sets.forEach(function (e) { if (self.ops.set.get(e[0]) === e[1]) self.ops.set.delete(e[0]); });
@@ -1157,14 +1303,79 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
         this._flushing = false; this.savePending();
       }
       if (failed) {
-        var offline = navigator.onLine === false || /fetch|network|load failed/i.test(String(failed.message || failed));
+        var offline = navigator.onLine === false || /fetch|network|load failed|timeout|aborted/i.test(String(failed.message || failed));
         this._retry = Math.min(this._retry + 1, 6);
-        this.setStatus(offline ? 'offline' : 'error', frErr(failed));
+        if (offline) { this.setOnline(false); this.armProbe(); }
+        else if (/JWT|token|expired|401/i.test(String(failed.message || failed) + (failed.code || ''))) { this.authLost = true; }
+        this.setStatus(offline ? 'offline' : 'error', this.authLost ? 'Session expirée : reconnectez-vous pour envoyer les modifications. Elles restent enregistrées sur cet appareil.' : frErr(failed));
         this.schedule(Math.min(60000, 3000 * Math.pow(2, this._retry - 1)));
         return;
       }
       if (this._again || this.pendingCount()) { this._again = false; this.schedule(80); return; }
+      this.setOnline(true);
       this.setStatus('synced', null);
+    },
+    adoptSetting: function (dbk, v) {
+      var k = dbk, at = k.indexOf('@');
+      if (at >= 0) { if (k.slice(at + 1) !== String(this.exercice)) return; k = k.slice(0, at); }
+      if (SETTINGS.indexOf(k) < 0) return;
+      this.settingSnap[k] = canon(v);
+      if (this.app) { var p = {}; p[k] = v; this.app.setState(p); }
+    },
+
+    /* ── Connexion : vraie vérification du réseau, reprise automatique ── */
+    ping: async function () {
+      if (navigator.onLine === false) return false;
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 6000);
+      try {
+        var r = await fetch(CFG.url.replace(/\/$/, '') + '/auth/v1/health', { headers: { apikey: CFG.key }, cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+        return r.status < 500;
+      } catch (e) { return false; } finally { clearTimeout(t); }
+    },
+    armProbe: function () {
+      var self = this;
+      if (this._probe) return;
+      this._probe = setInterval(function () { if (!self.online || self.status === 'offline') self.reconnect(); else { clearInterval(self._probe); self._probe = null; } }, 15000);
+    },
+    reconnect: async function () {
+      if (this._reco) return this._reco;
+      var self = this;
+      this._reco = (async function () {
+        try {
+          if (!(await self.ping())) { self.setOnline(false); self.setStatus('offline'); self.armProbe(); return false; }
+          var hadPending = self.pendingCount() > 0, wasOff = !self.online || self.offlineStart;
+          self.setOnline(true);
+          if (self._probe) { clearInterval(self._probe); self._probe = null; }
+          try {
+            var s = await sb.auth.getSession(), ses = s && s.data && s.data.session;
+            if (!ses) { self.authLost = true; self.setStatus('error', 'Session expirée : reconnectez-vous pour envoyer les modifications. Elles restent enregistrées sur cet appareil.'); return false; }
+            self.user = ses.user; self.authLost = false;
+          } catch (e) {}
+          if (hadPending || wasOff) { self._apresCoupure = true; self.setStatus('saving'); }
+          self._retry = 0;
+          await self.flush();
+          self._apresCoupure = false;
+          if (self.pendingCount()) return false;
+          var ok = await self.refresh();
+          if (ok) self.offlineStart = false;
+          if (ok && self.doublons.length && self.app && self.app.flash) self.app.flash('error', self.doublons.length + ' numéro(s) en double après la coupure : cliquez sur l\'indicateur de synchronisation');
+          return ok;
+        } finally { self._reco = null; }
+      })();
+      return this._reco;
+    },
+    verifierDoublons: function (state) {
+      var T = { ventes: 'Facture', devis: 'Devis', bonsLivraison: 'Bon de livraison', avoirsClients: 'Avoir', facturesFournisseurs: 'Facture fournisseur', bonsCommande: 'Bon de commande' };
+      var self = this, out = [];
+      Object.keys(T).forEach(function (c) {
+        var g = {};
+        (state[c] || []).forEach(function (d) { var n = String(d && d.numero || '').trim(); if (n) (g[n] = g[n] || []).push(d); });
+        Object.keys(g).forEach(function (n) {
+          if (g[n].length > 1 && g[n].some(function (d) { return self.horsLigneIds.has(c + SEP + d.id); })) out.push({ type: T[c], collection: c, numero: n, n: g[n].length });
+        });
+      });
+      this.doublons = out;
+      return out;
     },
 
     /* ── Temps réel ───────────────────────────────────── */
@@ -1177,11 +1388,14 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
         .on('postgres_changes', { event: '*', schema: 'public', table: 'soneb_settings' }, function (p) { self.onSetting(p); })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'soneb_exercices' }, function () { self.loadExercices().catch(function () {}); })
         .subscribe(function (status) {
-          if (status === 'SUBSCRIBED') { if (wasDown) { wasDown = false; self.refresh(); } }
+          if (status === 'SUBSCRIBED') { if (wasDown || self.offlineStart) { wasDown = false; self.reconnect(); } }
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { wasDown = true; }
         });
-      window.addEventListener('online', function () { self.flush().then(function () { self.refresh(); }); });
-      window.addEventListener('offline', function () { self.setStatus('offline'); });
+      window.addEventListener('online', function () { self.reconnect(); });
+      window.addEventListener('offline', function () { self.setOnline(false); self.setStatus('offline'); self.armProbe(); });
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && (!self.online || self.pendingCount() || self.offlineStart)) self.reconnect(); });
+      window.addEventListener('pagehide', function () { self.savePending(); if (self.app) self.writeCache(self.app.state); });
+      if (this.offlineStart || !this.online || this.pendingCount()) setTimeout(function () { self.reconnect(); }, 1500);
     },
     onRecord: function (p) {
       var row = p.eventType === 'DELETE' ? p.old : p.new;
@@ -1222,14 +1436,21 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       this.scheduleCache();
     },
     refresh: async function () {
-      if (this.pendingCount() || this._flushing || !this.app) return false;
+      if (this._flushing || !this.app) return false;
       try {
         var r = await this.loadAll();
-        if (this.pendingCount()) return false;
+        if (this._flushing) return false;
         this.app.setState(r.state);
-        this.setStatus('synced', null);
+        this.verifierDoublons(r.state);
+        this.setOnline(true);
+        this.setStatus(this.pendingCount() ? 'saving' : 'synced', null);
+        if (this.pendingCount()) this.schedule(200);
         return true;
-      } catch (e) { this.setStatus(navigator.onLine === false ? 'offline' : 'error', frErr(e)); return false; }
+      } catch (e) {
+        var off = navigator.onLine === false || /fetch|network|load failed/i.test(String(e && e.message || e));
+        if (off) { this.setOnline(false); this.armProbe(); }
+        this.setStatus(off ? 'offline' : 'error', frErr(e)); return false;
+      }
     },
     markInitialized: async function () {
       await sb.from('soneb_settings').upsert({ key: '_init', value: { at: new Date().toISOString(), by: this.user && this.user.email } }, { onConflict: 'key' });
@@ -2752,6 +2973,7 @@ class SonebApp extends React.Component {
       clipboard: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'r8 2 8 4 1', 'M9 14l2 2 4-4'],
       gauge: ['M12 14l4-4', 'M3.3 19a10 10 0 1 1 17.4 0'],
       pie: ['M21.21 15.89A10 10 0 1 1 8 2.83', 'M22 12A10 10 0 0 0 12 2v10z'],
+      'cloud-off': ['M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3', 'M1 1l22 22'],
       settings: ['c12 12 3', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'],
       edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'],
       trash: ['M3 6h18', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
@@ -2881,15 +3103,75 @@ class SonebApp extends React.Component {
     return L[k] || ['', ''];
   }
 
+  etatSync() {
+    const c = this.state.cloud || {}, hm = d => d ? new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const n = c.pending || 0, enAtt = n + ' modification' + (n > 1 ? 's' : '') + ' en attente';
+    const online = c.online !== false && c.status !== 'offline';
+    let cls = online ? 'is-on' : 'offline', sync, tip;
+    if (!online) { sync = n ? enAtt : 'Données sur l\'appareil'; tip = 'Hors ligne : vous pouvez continuer à travailler. Les modifications sont enregistrées sur cet appareil et partiront automatiquement au retour de la connexion.'; }
+    else if (c.status === 'saving') { cls += ' saving'; sync = 'Synchronisation en cours…'; tip = 'Envoi et réception des modifications avec la base en ligne'; }
+    else if (c.status === 'error') { cls += ' error'; sync = 'Erreur de synchronisation'; tip = (c.error || '') + ' — cliquez pour voir le détail'; }
+    else if (n) { cls += ' pending'; sync = enAtt; tip = 'Les modifications vont être envoyées'; }
+    else { sync = 'Synchronisé' + (c.lastSync ? ' à ' + hm(c.lastSync) : ''); tip = 'Toutes les modifications sont enregistrées dans la base en ligne'; }
+    if ((c.doublons || []).length) cls += ' warn';
+    return { online, cls, net: online ? 'En ligne' : 'Hors ligne', sync, tip, n, hm };
+  }
+  rSyncPanel(E) {
+    const h = React.createElement, c = this.state.cloud || {}, C = window.SONEB_CLOUD;
+    const NOMS = { clients: 'Clients', fournisseurs: 'Fournisseurs', produits: 'Produits', ventes: 'Factures', devis: 'Devis', bonsLivraison: 'Bons de livraison', avoirsClients: 'Avoirs',
+      reglementsClients: 'Règlements clients', facturesFournisseurs: 'Factures fournisseurs', reglementsFournisseurs: 'Règlements fournisseurs', stockMouvements: 'Mouvements de stock',
+      inventaires: 'Inventaires', bonsCommande: 'Bons de commande', _reglages: 'Compteurs et paramètres' };
+    const det = Object.entries(c.detail || {});
+    const sync = () => { if (!C) return; this.setState({ syncOpen: false }); C.reconnect().then(ok => this.flash(ok ? 'success' : 'error', ok ? 'Synchronisation terminée' : (C.online ? (C.error || 'La synchronisation n\'a pas abouti') : 'Toujours hors ligne : nouvel essai automatique'))); };
+    return h('div', { className: 'sync-pop', role: 'dialog', 'aria-label': 'État de la synchronisation' },
+      h('div', { className: 'sync-row' }, h('span', null, 'Connexion'), h('b', { className: E.online ? 'ok' : 'off' }, E.net)),
+      h('div', { className: 'sync-row' }, h('span', null, 'Synchronisation'), h('b', null, E.sync)),
+      h('div', { className: 'sync-row' }, h('span', null, 'Dernière synchronisation'), h('b', null, c.lastSync ? new Date(c.lastSync).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—')),
+      det.length ? h('div', { className: 'sync-det' }, h('div', { className: 'sync-det-t' }, 'En attente d\'envoi'),
+        ...det.map(([k, v]) => h('div', { key: k, className: 'sync-row' }, h('span', null, NOMS[k] || k), h('b', null, v)))) : null,
+      c.status === 'error' && c.error ? h('p', { className: 'sync-err' }, c.error) : null,
+      (c.doublons || []).length ? h('div', { className: 'sync-warn' }, h('b', null, 'Numéros en double après synchronisation'),
+        h('p', null, 'Un autre poste a utilisé le même numéro pendant la coupure. Vérifiez et renumérotez si besoin :'),
+        h('ul', null, ...c.doublons.slice(0, 8).map((d, i) => h('li', { key: i }, d.type + ' N° ' + d.numero + ' (' + d.n + ' fois) ',
+          h('button', { type: 'button', className: 'sync-renum', onClick: () => this.renumeroterDoublon(d) }, 'Renuméroter celle de cet appareil'))))) : null,
+      h('p', { className: 'sync-note' }, E.online ? 'Les modifications partent automatiquement vers la base en ligne et celles des autres postes arrivent toutes seules.'
+        : 'Vous pouvez consulter, ajouter, modifier et supprimer normalement. Tout est gardé sur cet appareil (' + (c.stockage || 'stockage local') + ') et sera envoyé dès le retour de la connexion.'),
+      c.authLost ? this.btn('Se reconnecter', () => { if (C) C.signOut(); }, { background: 'var(--primary)', color: 'white', width: '100%', justifyContent: 'center' })
+        : this.btn(E.online ? 'Synchroniser maintenant' : 'Réessayer la connexion', sync, { background: 'var(--primary)', color: 'white', width: '100%', justifyContent: 'center' }));
+  }
+  renumeroterDoublon(d) {
+    const C = window.SONEB_CLOUD, s = this.state;
+    const T = { ventes: ['facture', 'numFacture'], devis: ['devis', 'numDevis'], bonsLivraison: ['bl', 'numBL'], avoirsClients: ['avoir', 'numAvoir'], facturesFournisseurs: ['ff', 'numFF'], bonsCommande: ['bc', 'numBC'] }[d.collection];
+    if (!T || !C) return;
+    const memes = (s[d.collection] || []).filter(x => String(x.numero || '').trim() === d.numero);
+    let miens = memes.filter(x => C.horsLigneIds.has(d.collection + '\u0001' + x.id));
+    if (miens.length === memes.length) miens = miens.slice(1);
+    if (!miens.length) return this.flash('error', 'Aucun document de cet appareil à renuméroter pour le N° ' + d.numero);
+    let cpt = parseInt(s[T[1]], 10) || 1;
+    const nouv = {};
+    const p = s.parametres || {}, k = { facture: 'fac', devis: 'dev', bl: 'bl', avoir: 'av', ff: 'ff', bc: 'bc' }[T[0]];
+    const pris = new Set((s[d.collection] || []).map(x => String(x.numero || '').trim()));
+    miens.forEach(x => {
+      let n; do { n = this.buildNum(p[k + 'Prefixe'] || k.toUpperCase(), cpt++, p[k + 'Pad'] || 4, p[k + 'Anne']); } while (pris.has(n));
+      pris.add(n); nouv[x.id] = n;
+    });
+    const liste = miens.map(x => d.numero + ' → ' + nouv[x.id]).join('\n');
+    if (!confirm('Donner un nouveau numéro au document créé sur cet appareil pendant la coupure ?\n\n' + liste + '\n\nSi vous l\'aviez déjà imprimé ou envoyé, pensez à le réimprimer.')) return;
+    this.save({ [d.collection]: (s[d.collection] || []).map(x => nouv[x.id] ? { ...x, numero: nouv[x.id] } : x), [T[1]]: cpt });
+    setTimeout(() => { C.verifierDoublons(this.state); C.emit(); }, 50);
+    this.flash('success', 'Nouveau numéro : ' + Object.values(nouv).join(', '));
+  }
+  rBandeauHorsLigne() {
+    const h = React.createElement, E = this.etatSync();
+    if (E.online) return null;
+    return h('div', { className: 'offline-bar', role: 'status' }, this.icon('cloud-off', { size: 16 }),
+      h('span', null, h('b', null, 'Hors ligne. '), 'Vous pouvez continuer à travailler : ', E.n ? E.n + ' modification' + (E.n > 1 ? 's' : '') + ' enregistrée' + (E.n > 1 ? 's' : '') + ' sur cet appareil, envoi automatique au retour de la connexion.' : 'les modifications seront enregistrées sur cet appareil.'));
+  }
   rTopbar() {
     const h = React.createElement; const { cloud = {}, module } = this.state;
     const [grp, lbl] = this.navLabel(module);
     const hm = d => d ? new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-    let cls = 'sync', txt = 'Enregistré', tip = 'Toutes les modifications sont enregistrées dans Supabase';
-    if (cloud.status === 'saving') { cls += ' saving'; txt = 'Enregistrement…'; tip = 'Envoi des modifications vers Supabase'; }
-    else if (cloud.status === 'offline') { cls += ' offline'; txt = cloud.pending ? 'Hors ligne · ' + cloud.pending + ' en attente' : 'Hors ligne'; tip = 'Pas de connexion : les modifications partiront dès le retour du réseau. Cliquez pour réessayer.'; }
-    else if (cloud.status === 'error') { cls += ' error'; txt = 'Échec d\'enregistrement'; tip = (cloud.error || '') + ' — cliquez pour réessayer'; }
-    else if (cloud.status === 'synced' && cloud.lastSync) { txt = 'Enregistré à ' + hm(cloud.lastSync); }
+    const E = this.etatSync();
     const mail = cloud.email || '';
     return h('div', { className: 'top' },
       h('button', { type: 'button', className: 'ibtn top-burger', onClick: () => this.setState({ navOpen: true }), 'aria-label': 'Ouvrir le menu' }, this.icon('menu', { size: 20 })),
@@ -2898,8 +3180,12 @@ class SonebApp extends React.Component {
         ...(cloud.exercices || []).slice().reverse().map(e => h('option', { key: e.annee, value: e.annee }, 'Exercice ' + e.annee + (e.statut === 'clos' ? ' (clôturé)' : '')))),
       h('div', { className: 'top-path' }, grp ? grp + ' / ' : '', h('b', null, lbl)),
       h('div', { className: 'top-sp' }),
-      h('button', { type: 'button', className: cls, title: tip, onClick: () => { const c = window.SONEB_CLOUD; if (c) { c.flush().then(() => c.refresh()).then(ok => { if (ok) this.flash('success', 'Données à jour'); }); } } },
-        h('i'), h('span', null, txt)),
+      h('div', { className: 'sync-w' },
+        h('button', { type: 'button', className: 'sync ' + E.cls, title: E.tip, 'aria-expanded': !!this.state.syncOpen, 'aria-label': E.net + ' — ' + E.sync,
+            onClick: () => this.setState({ syncOpen: !this.state.syncOpen }) },
+          h('i'), h('span', { className: 'sync-net' }, E.net), h('span', { className: 'sync-sep' }, '·'), h('span', { className: 'sync-st' }, E.sync)),
+        this.state.syncOpen && h('div', { className: 'crs-fond', onClick: () => this.setState({ syncOpen: false }) }),
+        this.state.syncOpen && this.rSyncPanel(E)),
       this.state.canInstall && h('button', { type: 'button', className: 'btn btn-secondary btn-sm', title: 'Installer SONEB comme une application sur cet appareil', onClick: () => {
         const ev = window.SONEB_INSTALL; if (!ev) return;
         ev.prompt(); ev.userChoice.then(() => { window.SONEB_INSTALL = null; this.setState({ canInstall: false }); });
@@ -3412,6 +3698,7 @@ class SonebApp extends React.Component {
       h('div', { className: 'scrim', onClick: () => this.setState({ navOpen: false }) }),
       h('div', { className: 'main' },
         this.rTopbar(),
+        this.rBandeauHorsLigne(),
         (this.state.cloud || {}).readOnly && h('div', { className: 'ro-banner', role: 'status' },
           this.icon('ledger', { size: 17 }),
           h('span', null, 'Exercice ' + this.state.cloud.exercice + ' clôturé : consultation et impression seulement.'),
@@ -4711,14 +4998,19 @@ class SonebApp extends React.Component {
   }
 
   function fallbackToCache(err) {
-    var cached = C.loadCache();
+    if (!C.user) C.user = C.storedUser();
+    var cached = C.user && C.loadCache();
     if (!cached) return false;
     C.restorePending();
+    C.applyPending(cached);
     C.offlineStart = true;
+    C.setOnline(false);
     C.setStatus('offline', C.frErr(err));
-    C.schedule(4000);
     mount(Object.assign({}, cached, { exercice: C.exercice }), false);
     return true;
+  }
+  function horsLigne(err) {
+    return navigator.onLine === false || /fetch|network|load failed|timeout|aborted|connexion/i.test(String(err && (err.message || err) || ''));
   }
 
   async function start() {
@@ -4739,10 +5031,12 @@ class SonebApp extends React.Component {
       return showMessage('Chargement impossible', C.frErr(err), [['Réessayer', start], ['Se déconnecter', function () { C.signOut(); }]]);
     }
     var pend = C.restorePending();
-    if (pend) { showLoading('Envoi de ' + pend + ' modification(s) restée(s) en attente…'); await C.flush(); }
+    if (pend) { showLoading('Envoi de ' + pend + ' modification(s) enregistrée(s) sur cet appareil…'); C._apresCoupure = true; await C.flush(); C._apresCoupure = false; }
     showLoading('Chargement des données…', 'Connexion à Supabase');
     try {
       var r = await C.loadAll(function (n) { setSub(n + ' enregistrements reçus'); });
+      C.verifierDoublons(r.state);
+      C.setOnline(true);
       C.setStatus(C.pendingCount() ? 'saving' : 'synced', null);
       mount(Object.assign({}, r.state, { exercice: C.exercice }), !r.initialized);
     } catch (err) {
@@ -4765,8 +5059,13 @@ class SonebApp extends React.Component {
 
   (async function () {
     showLoading('Ouverture de SONEB…');
-    try { var u = await C.session(); if (u) start(); else showLogin(); }
-    catch (x) { showLogin(); }
+    await C.store.ready([C.LS_CACHE, C.LS_PENDING], [C.LS_PENDING]);
+    var u = null, err = null;
+    try { u = await C.session(); } catch (x) { err = x; }
+    if (u) return start();
+    // sans réseau, la session ne peut pas être rafraîchie : on ouvre la copie de l'appareil
+    if ((err || navigator.onLine === false || !(await C.ping())) && fallbackToCache(err || new Error('Pas de connexion Internet'))) return;
+    showLogin();
   })();
 })();
 
