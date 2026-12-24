@@ -24,6 +24,12 @@ Deno.serve(async (req) => {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const role = body.role === "admin" ? "admin" : "utilisateur";
+    const d = body.droits && typeof body.droits === "object" ? body.droits : null;
+    const droits = role === "admin" || !d ? null : {
+      profil: String(d.profil || "perso").slice(0, 30),
+      modules: Array.isArray(d.modules) ? d.modules.map((x: unknown) => String(x).slice(0, 40)).slice(0, 60) : [],
+      lecture: !!d.lecture,
+    };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Adresse e-mail invalide" }, 400);
     if (password.length < 8) return json({ error: "Mot de passe : 8 caractères minimum" }, 400);
 
@@ -34,7 +40,7 @@ Deno.serve(async (req) => {
       return json({ error: "Un compte existe déjà pour " + email + " : utilisez « Donner l'accès »." }, 400);
     }
     userId = cu.user!.id;
-    const { error: me2 } = await admin.from("soneb_membres").upsert({ user_id: userId, email, role }, { onConflict: "user_id" });
+    const { error: me2 } = await admin.from("soneb_membres").upsert({ user_id: userId, email, role, droits }, { onConflict: "user_id" });
     if (me2) { await admin.auth.admin.deleteUser(userId); return json({ error: me2.message }, 400); }
     return json({ ok: true, email, role });
   } catch (e) {

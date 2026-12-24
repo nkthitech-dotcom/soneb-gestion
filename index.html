@@ -563,6 +563,24 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .acc-new{margin-top:16px;padding:16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:12px;}
 .acc-new h3{margin:0;font-size:15px;}
 
+/* Rôles et droits */
+.dr-ed{display:flex;flex-direction:column;gap:12px;}
+.dr-profils{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;}
+.dr-p{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:start;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);cursor:pointer;}
+.dr-p input{margin-top:3px;}
+.dr-p.on{border-color:var(--primary);background:var(--primary-tint);}
+.dr-pl{font-weight:750;color:var(--ink);font-size:14px;}
+.dr-pd{grid-column:2;font-size:13px;color:var(--muted);line-height:1.35;}
+.dr-lect{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink-2);}
+.dr-lect input{margin-top:3px;}
+.dr-mods{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 12px;}
+.dr-mods summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--ink);}
+.dr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:10px;}
+.dr-g{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;}
+.dr-g legend{font-size:13px;font-weight:800;color:var(--muted);margin-bottom:2px;}
+.dr-m{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--ink);}
+.dr-note{margin:8px 0 2px;font-size:13px;color:var(--muted);}
+
 </style>
 </head>
 <body>
@@ -1004,7 +1022,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     info: function () {
       return { status: this.status, error: this.error, lastSync: this.lastSync, pending: this.pendingCount(), online: this.online,
         detail: this.pendingDetail(), doublons: this.doublons, authLost: this.authLost, stockage: this.store.db ? 'IndexedDB' : 'localStorage',
-        email: this.user && this.user.email, role: this.role, offlineStart: this.offlineStart,
+        email: this.user && this.user.email, role: this.role, droits: this.droits || null, offlineStart: this.offlineStart,
         exercice: this.exercice, exercices: this.exercices, readOnly: this.readOnly(), dernier: this.dernierExercice() };
     },
     readOnly: function () {
@@ -1104,9 +1122,10 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       location.reload();
     },
     membership: async function () {
-      var r = await sb.from('soneb_membres').select('role,email').eq('user_id', this.user.id).maybeSingle();
+      var r = await sb.from('soneb_membres').select('role,email,droits').eq('user_id', this.user.id).maybeSingle();
       if (r.error) throw r.error;
       this.role = r.data ? r.data.role : null;
+      this.droits = r.data && r.data.role !== 'admin' ? (r.data.droits || null) : null;
       return r.data;
     },
     changePassword: async function (pw) {
@@ -1114,16 +1133,21 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       if (r.error) throw new Error(frErr(r.error));
     },
     listMembers: async function () {
-      var r = await sb.from('soneb_membres').select('user_id,email,role,created_at').order('created_at');
+      var r = await sb.from('soneb_membres').select('user_id,email,role,droits,created_at').order('created_at');
       if (r.error) throw new Error(frErr(r.error)); return r.data;
     },
     addMember: async function (email, role) {
-      var r = await sb.rpc('soneb_ajouter_membre', { p_email: email, p_role: role });
+      var r = await sb.rpc('soneb_ajouter_membre', { p_email: email, p_role: role, p_droits: arguments[2] || null });
       if (r.error) throw new Error(frErr(r.error)); return r.data;
     },
+    updateMember: async function (uid, role, droits) {
+      var r = await sb.rpc('soneb_modifier_membre', { p_user_id: uid, p_role: role, p_droits: role === 'admin' ? null : (droits || null) });
+      if (r.error) throw new Error(frErr(r.error));
+    },
+    lectureSeule: function () { return this.role !== 'admin' && !!(this.droits && this.droits.lecture); },
     createAccount: async function (email, password, role) {
       if (!this.online || navigator.onLine === false) throw new Error('Pas de connexion Internet : la création d\'un compte demande d\'être en ligne.');
-      var r = await sb.functions.invoke('soneb-admin', { body: { action: 'creer_compte', email: email, password: password, role: role } });
+      var r = await sb.functions.invoke('soneb-admin', { body: { action: 'creer_compte', email: email, password: password, role: role, droits: arguments[3] || null } });
       if (r.error) {
         var msg = r.error.message;
         try { var b = r.error.context && await r.error.context.json(); if (b && b.error) msg = b.error; } catch (e) {}
@@ -1207,6 +1231,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
         (c.snap && c.snap[k] || []).forEach(function (p) { self.snap[k].set(p[0], p[1]); });
       });
       self.settingSnap = c.settingSnap || {};
+      if (!this.role && c.role) { this.role = c.role; this.droits = c.droits || null; }
       this.lastSync = c.at ? new Date(c.at) : null;
       return c.state;
     },
@@ -1226,7 +1251,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
       COLLECTIONS.forEach(function (k) { snap[k] = self.snap[k] ? Array.from(self.snap[k].entries()) : []; });
       var keep = {};
       COLLECTIONS.concat(SETTINGS).forEach(function (k) { if (state[k] !== undefined) keep[k] = state[k]; });
-      lsSet(LS_CACHE, { uid: this.user.id, email: this.user.email || '', exercice: this.exercice, exercices: this.exercices, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
+      lsSet(LS_CACHE, { uid: this.user.id, email: this.user.email || '', role: this.role, droits: this.droits || null, exercice: this.exercice, exercices: this.exercices, at: (this.lastSync || new Date()).toISOString(), state: keep, snap: snap, settingSnap: this.settingSnap });
     },
     scheduleCache: function () {
       var self = this; clearTimeout(this._cacheTimer);
@@ -1598,6 +1623,7 @@ class SonebApp extends React.Component {
 
   save(updates) {
     const c = window.SONEB_CLOUD;
+    if (c && c.lectureSeule && c.lectureSeule()) { this._bloque = Date.now(); this.flash('error', 'Votre compte est en lecture seule : rien n\'a été enregistré.'); return; }
     if (c && c.readOnly()) { this._bloque = Date.now(); this.flash('error', 'Exercice ' + c.exercice + ' clôturé : rien n\'a été enregistré. Rouvrez l\'exercice dans Paramètres pour le modifier.'); return; }
     this.setState(updates, () => this.persist(updates));
   }
@@ -3197,18 +3223,7 @@ class SonebApp extends React.Component {
   rNav() {
     const h = React.createElement; const { module } = this.state;
     const impayes = this.state.ventes.filter(v => (v.statut || 'Impayé') !== 'Payé').length;
-    const nav = [
-      { k: 'dashboard', icon: 'home', l: 'Tableau de bord' }, { k: 'clients', icon: 'users', l: 'Clients' },
-      { k: 'fournisseurs', icon: 'briefcase', l: 'Fournisseurs' }, { k: 'produits', icon: 'droplet', l: 'Produits et tarifs' },
-      { div: 'Ventes' }, { k: 'devis', icon: 'file-text', l: 'Devis' }, { k: 'factures', icon: 'receipt', l: 'Factures clients', n: impayes },
-      { k: 'bonsLivraison', icon: 'truck', l: 'Bons de livraison' }, { k: 'avoirsCli', icon: 'corner-up-left', l: 'Factures d\'avoir' },
-      { k: 'reglCli', icon: 'credit-card', l: 'Règlements clients' }, { k: 'releveCli', icon: 'ledger', l: 'Relevés clients' }, { k: 'creances', icon: 'hourglass', l: 'Suivi des créances' },
-      { div: 'Achats' }, { k: 'achats', icon: 'briefcase', l: 'Achats fournisseurs' }, { k: 'bonsCommande', icon: 'cart', l: 'Bons de commande' }, { k: 'bonsReception', icon: 'inbox', l: 'Bons de réception' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
-      { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' },
-      { div: 'Stock' }, { k: 'stock', icon: 'box', l: 'Mouvements de stock' }, { k: 'etatStock', icon: 'bar-chart-2', l: 'État du stock' }, { k: 'inventaire', icon: 'clipboard', l: 'Inventaire' },
-      { div: 'Synthèse' }, { k: 'rapports', icon: 'pie', l: 'Rapports' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
-      { div: 'Réglages' }, { k: 'parametres', icon: 'settings', l: 'Paramètres' },
-    ];
+    const nav = this.navDef(impayes).filter(it => it.div || this.peutVoir(it.k)).filter((it, i, a) => !it.div || (a[i + 1] && !a[i + 1].div));
     const ferme = this.state.navFerme || (() => { try { return JSON.parse(localStorage.getItem('soneb_nav_ferme') || '{}'); } catch (e) { return {}; } })();
     const basculer = g => { const n = { ...ferme, [g]: !ferme[g] }; try { localStorage.setItem('soneb_nav_ferme', JSON.stringify(n)); } catch (e) {} this.setState({ navFerme: n }); };
     const PLIABLE = { Ventes: 1, Achats: 1 };
@@ -3231,6 +3246,20 @@ class SonebApp extends React.Component {
     return h('nav', { className: 'nav', 'aria-label': 'Menu principal' }, ...out);
   }
 
+  navDef(impayes) {
+    return [
+      { k: 'dashboard', icon: 'home', l: 'Tableau de bord' }, { k: 'clients', icon: 'users', l: 'Clients' },
+      { k: 'fournisseurs', icon: 'briefcase', l: 'Fournisseurs' }, { k: 'produits', icon: 'droplet', l: 'Produits et tarifs' },
+      { div: 'Ventes' }, { k: 'devis', icon: 'file-text', l: 'Devis' }, { k: 'factures', icon: 'receipt', l: 'Factures clients', n: impayes },
+      { k: 'bonsLivraison', icon: 'truck', l: 'Bons de livraison' }, { k: 'avoirsCli', icon: 'corner-up-left', l: 'Factures d\'avoir' },
+      { k: 'reglCli', icon: 'credit-card', l: 'Règlements clients' }, { k: 'releveCli', icon: 'ledger', l: 'Relevés clients' }, { k: 'creances', icon: 'hourglass', l: 'Suivi des créances' },
+      { div: 'Achats' }, { k: 'achats', icon: 'briefcase', l: 'Achats fournisseurs' }, { k: 'bonsCommande', icon: 'cart', l: 'Bons de commande' }, { k: 'bonsReception', icon: 'inbox', l: 'Bons de réception' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
+      { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' },
+      { div: 'Stock' }, { k: 'stock', icon: 'box', l: 'Mouvements de stock' }, { k: 'etatStock', icon: 'bar-chart-2', l: 'État du stock' }, { k: 'inventaire', icon: 'clipboard', l: 'Inventaire' },
+      { div: 'Synthèse' }, { k: 'rapports', icon: 'pie', l: 'Rapports' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
+      { div: 'Réglages' }, { k: 'parametres', icon: 'settings', l: 'Paramètres' },
+    ];
+  }
   navLabel(k) {
     const L = { dashboard: ['', 'Tableau de bord'], clients: ['', 'Clients'], fournisseurs: ['', 'Fournisseurs'], produits: ['', 'Produits et tarifs'],
       devis: ['Ventes', 'Devis'], factures: ['Ventes', 'Factures clients'], bonsLivraison: ['Ventes', 'Bons de livraison'], avoirsCli: ['Ventes', 'Factures d\'avoir'],
@@ -3519,6 +3548,69 @@ class SonebApp extends React.Component {
       ));
   }
 
+  // ── Rôles et droits d'accès ──
+  get PROFILS() {
+    return {
+      admin: { l: 'Administrateur', d: 'Tout, y compris les comptes, les paramètres et la clôture d\'exercice' },
+      complet: { l: 'Accès complet', d: 'Toutes les pages, sans la gestion des comptes' },
+      commercial: { l: 'Commercial', d: 'Clients, devis, factures, livraisons, règlements, créances', m: ['dashboard', 'clients', 'produits', 'devis', 'factures', 'bonsLivraison', 'avoirsCli', 'reglCli', 'releveCli', 'creances', 'etatStock', 'rapports'] },
+      magasinier: { l: 'Magasinier', d: 'Stock, inventaire, réceptions et livraisons', m: ['produits', 'bonsLivraison', 'bonsReception', 'stock', 'etatStock', 'inventaire'] },
+      comptable: { l: 'Comptable', d: 'Factures, règlements, relevés, créances, achats, rapports', m: ['dashboard', 'clients', 'fournisseurs', 'factures', 'avoirsCli', 'reglCli', 'releveCli', 'creances', 'achats', 'factFourn', 'reglFourn', 'releveFourn', 'rapports', 'situation'] },
+      acheteur: { l: 'Achats', d: 'Fournisseurs, commandes, réceptions, factures et paiements fournisseurs', m: ['fournisseurs', 'produits', 'achats', 'bonsCommande', 'bonsReception', 'factFourn', 'reglFourn', 'releveFourn', 'etatStock'] },
+      consultation: { l: 'Consultation', d: 'Voit toutes les pages, ne peut rien modifier', lecture: true },
+      perso: { l: 'Personnalisé', d: 'Vous cochez les pages autorisées' }
+    };
+  }
+  tousModules() { return this.navDef(0).filter(it => it.k && it.k !== 'parametres').map(it => it.k); }
+  droitsDe(m) {
+    // m : { role, droits } d'un compte → valeur de l'éditeur
+    if (!m || m.role === 'admin') return { profil: 'admin', modules: this.tousModules(), lecture: false };
+    const d = m.droits;
+    if (!d) return { profil: 'complet', modules: this.tousModules(), lecture: false };
+    return { profil: d.profil || 'perso', modules: Array.isArray(d.modules) ? d.modules : this.tousModules(), lecture: !!d.lecture };
+  }
+  versServeur(v) {
+    if (v.profil === 'admin') return { role: 'admin', droits: null };
+    return { role: 'utilisateur', droits: { profil: v.profil, modules: v.modules, lecture: !!v.lecture } };
+  }
+  libDroits(m) {
+    const v = this.droitsDe(m), P = this.PROFILS[v.profil] || this.PROFILS.perso;
+    return P.l + (v.lecture && v.profil !== 'consultation' ? ' · lecture seule' : '');
+  }
+  peutVoir(k) {
+    const c = window.SONEB_CLOUD;
+    if (!c || c.role === 'admin' || k === 'parametres' || !c.droits) return true;
+    return (c.droits.modules || []).indexOf(k) >= 0;
+  }
+  rInterdit() {
+    const h = React.createElement, ok = this.navDef(0).filter(it => it.k && this.peutVoir(it.k) && it.k !== 'parametres');
+    if (this.state.module === 'dashboard' && ok.length) { setTimeout(() => { if (this.state.module === 'dashboard') this.setState({ module: ok[0].k }); }, 0); return h('div', { className: 'empty' }, 'Ouverture…'); }
+    return h('div', { style: { flex: 1, overflow: 'auto' } }, this.pgHdr('Accès non autorisé', 'Votre compte ne donne pas accès à cette page.'),
+      h('div', { style: { padding: 20, display: 'flex', flexWrap: 'wrap', gap: 8 } }, ...ok.map(it => this.btn(it.l, () => this.setState({ module: it.k }), { background: 'var(--surface)' }))));
+  }
+  editeurDroits(v, set, opts) {
+    const h = React.createElement, P = this.PROFILS, o = opts || {};
+    const choisir = k => {
+      const p = P[k];
+      set({ profil: k, modules: p.m ? [...p.m] : (k === 'perso' ? v.modules : this.tousModules()), lecture: k === 'consultation' ? true : (k === 'admin' ? false : (P[v.profil] && P[v.profil].lecture ? false : v.lecture)) });
+    };
+    const groupes = []; let g = null;
+    this.navDef(0).forEach(it => { if (it.div) { g = { l: it.div, L: [] }; groupes.push(g); } else if (it.k !== 'parametres') { if (!g) { g = { l: 'Général', L: [] }; groupes.push(g); } g.L.push(it); } });
+    const coche = k => { const m = new Set(v.modules); m.has(k) ? m.delete(k) : m.add(k); set({ ...v, profil: 'perso', modules: [...m] }); };
+    const admin = v.profil === 'admin';
+    return h('div', { className: 'dr-ed' },
+      h('div', { className: 'dr-profils', role: 'radiogroup', 'aria-label': 'Rôle' }, ...Object.keys(P).map(k => h('label', { key: k, className: 'dr-p' + (v.profil === k ? ' on' : '') },
+        h('input', { type: 'radio', name: (o.nom || 'dr') + '-profil', checked: v.profil === k, onChange: () => choisir(k) }),
+        h('span', { className: 'dr-pl' }, P[k].l), h('span', { className: 'dr-pd' }, P[k].d)))),
+      !admin && h('label', { className: 'dr-lect' }, h('input', { type: 'checkbox', checked: !!v.lecture, onChange: e => set({ ...v, lecture: e.target.checked }) }),
+        h('span', null, h('b', null, 'Lecture seule'), ' — peut consulter et imprimer, mais ne peut rien créer, modifier ni supprimer (bloqué aussi par la base de données)')),
+      !admin && h('details', { className: 'dr-mods', open: v.profil === 'perso' || o.ouvert },
+        h('summary', null, 'Pages autorisées : ' + v.modules.length + ' / ' + this.tousModules().length + (v.profil === 'perso' ? '' : ' (cliquez pour ajuster)')),
+        h('div', { className: 'dr-grid' }, ...groupes.filter(x => x.L.length).map(x => h('fieldset', { key: x.l, className: 'dr-g' }, h('legend', null, x.l),
+          ...x.L.map(it => h('label', { key: it.k, className: 'dr-m' }, h('input', { type: 'checkbox', checked: v.modules.indexOf(it.k) >= 0, onChange: () => coche(it.k) }), it.l))))),
+        h('p', { className: 'dr-note' }, 'Paramètres reste toujours visible (pour changer son mot de passe). Seul un administrateur gère les comptes.')));
+  }
+
   loadMembres() {
     const c = window.SONEB_CLOUD; if (!c) return;
     this.setState({ membres: 'loading' });
@@ -3606,30 +3698,47 @@ class SonebApp extends React.Component {
         membres.error ? h('div', { className: 'empty' }, membres.error) :
         this.tbl([
           { l: 'Email', k: 'email' },
-          { l: 'Rôle', fn: r => this.badge(r.role === 'admin' ? 'Administrateur' : 'Utilisateur', r.role === 'admin' ? 'blue' : 'grey') },
+          { l: 'Rôle', fn: r => this.badge(this.libDroits(r), r.role === 'admin' ? 'blue' : (r.droits && r.droits.lecture ? 'amber' : 'grey')) },
+          { l: 'Pages', fn: r => r.role === 'admin' || !r.droits ? 'Toutes' : (r.droits.modules || []).length + ' page(s)' },
           { l: 'Depuis le', fn: r => new Date(r.created_at).toLocaleDateString('fr-FR') },
-          { l: '', fn: r => isAdmin && c.user && r.user_id !== c.user.id ? this.btn('🗑', () => {
+          { l: '', fn: r => isAdmin && h('div', { style: { display: 'flex', gap: 4, justifyContent: 'flex-end' } },
+              this.btn('Modifier les droits', () => this.setState({ compte: { ...this.state.compte, edit: r.user_id, ed: this.droitsDe(r) } }), { background: 'var(--surface)', padding: '4px 10px', fontSize: 13 }),
+              c.user && r.user_id !== c.user.id ? this.btn('🗑', () => {
               if (!confirm('Retirer l\'accès SONEB de ' + r.email + ' ?')) return;
               c.removeMember(r.user_id).then(() => { this.flash('success', 'Accès retiré'); this.loadMembres(); }).catch(e => this.flash('error', e.message));
-            }) : null }
+            }) : null) }
         ], Array.isArray(membres) ? membres : []),
+        isAdmin && compte.edit && Array.isArray(membres) && (() => {
+          const m = membres.find(x => x.user_id === compte.edit); if (!m) return null;
+          const soi = c.user && m.user_id === c.user.id;
+          return h('div', { className: 'acc-new' }, h('h3', null, 'Droits de ' + m.email),
+            soi ? h('p', { className: 'lead', style: { margin: 0 } }, 'C\'est votre propre compte : il reste administrateur.') : this.editeurDroits(compte.ed, v => uc('ed', v), { nom: 'ed', ouvert: true }),
+            h('div', { className: 'btn-row' },
+              !soi && this.btn('Enregistrer les droits', () => {
+                const x = this.versServeur(compte.ed);
+                if (x.droits && !x.droits.modules.length) return this.flash('error', 'Cochez au moins une page');
+                c.updateMember(m.user_id, x.role, x.droits).then(() => { this.flash('success', 'Droits de ' + m.email + ' enregistrés : ' + this.PROFILS[compte.ed.profil].l); this.setState({ compte: { ...this.state.compte, edit: null } }); this.loadMembres(); }).catch(e => this.flash('error', e.message));
+              }, { background: 'var(--primary)', color: 'white' }),
+              this.btn(soi ? 'Fermer' : 'Annuler', () => uc('edit', null), { background: 'var(--surface)' })));
+        })(),
         isAdmin && h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) auto', gap: 12, alignItems: 'end', marginTop: 16 } },
           F('Email du compte', h('input', { className: 'inp', type: 'email', value: compte.email, placeholder: 'prenom.nom@exemple.com', onChange: e => uc('email', e.target.value) })),
-          F('Rôle', h('select', { className: 'inp', value: compte.role, onChange: e => uc('role', e.target.value) }, h('option', { value: 'utilisateur' }, 'Utilisateur'), h('option', { value: 'admin' }, 'Administrateur'))),
+          F('Rôle', h('select', { className: 'inp', value: (compte.ad || {}).profil || 'complet', onChange: e => { const k = e.target.value, p = this.PROFILS[k]; uc('ad', { profil: k, modules: p.m ? [...p.m] : this.tousModules(), lecture: !!p.lecture }); } },
+            ...Object.keys(this.PROFILS).filter(k => k !== 'perso').map(k => h('option', { key: k, value: k }, this.PROFILS[k].l)))),
           h('div', { className: 'fld' }, this.btn('+ Ajouter l\'accès', () => {
             if (!compte.email) return this.flash('error', 'Saisissez l\'email du compte');
-            c.addMember(compte.email, compte.role).then(m => { this.flash('success', 'Accès donné à ' + m); uc('email', ''); this.loadMembres(); }).catch(e => {
-              if (/Aucun compte/i.test(e.message)) { this.setState({ compte: { ...this.state.compte, creer: true, nEmail: compte.email, nRole: compte.role } }); this.flash('error', 'Aucun compte pour ' + compte.email + ' : créez-le ci-dessous'); }
+            const x = this.versServeur(compte.ad || this.droitsDe({ role: 'utilisateur' }));
+            c.addMember(compte.email, x.role, x.droits).then(m => { this.flash('success', 'Accès donné à ' + m); uc('email', ''); this.loadMembres(); }).catch(e => {
+              if (/Aucun compte/i.test(e.message)) { this.setState({ compte: { ...this.state.compte, creer: true, nEmail: compte.email, nd: compte.ad || this.droitsDe({ role: 'utilisateur' }) } }); this.flash('error', 'Aucun compte pour ' + compte.email + ' : créez-le ci-dessous'); }
               else this.flash('error', e.message);
             });
           }, { background: 'var(--primary)', color: 'white' }))
         ),
-        isAdmin && !compte.creer && h('div', { style: { marginTop: 12 } }, this.btn('+ Créer un nouveau compte', () => uc('creer', true), { background: 'var(--surface)' })),
+        isAdmin && !compte.creer && h('div', { style: { marginTop: 12 } }, this.btn('+ Créer un nouveau compte', () => this.setState({ compte: { ...this.state.compte, creer: true, nd: compte.nd || this.droitsDe({ role: 'utilisateur' }) } }), { background: 'var(--surface)' })),
         isAdmin && compte.creer && h('div', { className: 'acc-new' },
           h('h3', null, 'Créer un nouveau compte'),
-          h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)', gap: 12 } },
-            F('Email de connexion', h('input', { className: 'inp', type: 'email', autoComplete: 'off', value: compte.nEmail || '', placeholder: 'prenom@exemple.com', onChange: e => uc('nEmail', e.target.value) })),
-            F('Rôle', h('select', { className: 'inp', value: compte.nRole || 'utilisateur', onChange: e => uc('nRole', e.target.value) }, h('option', { value: 'utilisateur' }, 'Utilisateur'), h('option', { value: 'admin' }, 'Administrateur')))),
+          F('Email de connexion', h('input', { className: 'inp', type: 'email', autoComplete: 'off', value: compte.nEmail || '', placeholder: 'prenom@exemple.com', onChange: e => uc('nEmail', e.target.value) })),
+          h('div', { className: 'fld' }, h('label', null, 'Rôle et pages autorisées'), this.editeurDroits(compte.nd || this.droitsDe({ role: 'utilisateur' }), v => uc('nd', v), { nom: 'nd' })),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } },
             F('Mot de passe (8 caractères minimum)', h('input', { className: 'inp', type: 'password', autoComplete: 'new-password', value: compte.nPw1 || '', onChange: e => uc('nPw1', e.target.value) })),
             F('Confirmer le mot de passe', h('input', { className: 'inp', type: 'password', autoComplete: 'new-password', value: compte.nPw2 || '', onChange: e => uc('nPw2', e.target.value) }))),
@@ -3642,9 +3751,11 @@ class SonebApp extends React.Component {
               if (compte.nPw1 !== compte.nPw2) return this.flash('error', 'Les deux mots de passe ne correspondent pas');
               if (compte.enCours) return;
               uc('enCours', true);
-              c.createAccount(em, compte.nPw1, compte.nRole || 'utilisateur').then(r => {
+              const x = this.versServeur(compte.nd || this.droitsDe({ role: 'utilisateur' }));
+              if (x.droits && !x.droits.modules.length) return this.flash('error', 'Cochez au moins une page');
+              c.createAccount(em, compte.nPw1, x.role, x.droits).then(r => {
                 this.setState({ compte: { ...this.state.compte, creer: false, enCours: false, nEmail: '', nPw1: '', nPw2: '', email: '' } });
-                this.flash('success', 'Compte créé pour ' + r.email + (r.role === 'admin' ? ' (administrateur)' : '') + ' : transmettez-lui son mot de passe');
+                this.flash('success', 'Compte créé pour ' + r.email + ' (' + this.PROFILS[(compte.nd || {}).profil || 'complet'].l + ') : transmettez-lui son mot de passe');
                 this.loadMembres();
               }).catch(e => { uc('enCours', false); this.flash('error', e.message); });
             }, { background: 'var(--primary)', color: 'white' }),
@@ -5087,7 +5198,7 @@ class SonebApp extends React.Component {
     };
     return {
       navItems: this.rNav(),
-      mainContent: (mods[module]||mods.dashboard)(),
+      mainContent: (this.peutVoir(module) ? (mods[module]||mods.dashboard) : () => this.rInterdit())(),
       showModal: !!modal,
       modalContent: modal?this.rModal():null,
       showAlert: !!alert,
