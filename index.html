@@ -560,6 +560,8 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .hub-emb>div>.pg-hdr{display:none;}
 .hub-emb>div{overflow:visible !important;}
 .hub-emb>div>div{padding:0 !important;}
+.acc-new{margin-top:16px;padding:16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-2);display:flex;flex-direction:column;gap:12px;}
+.acc-new h3{margin:0;font-size:15px;}
 
 </style>
 </head>
@@ -1118,6 +1120,17 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
     addMember: async function (email, role) {
       var r = await sb.rpc('soneb_ajouter_membre', { p_email: email, p_role: role });
       if (r.error) throw new Error(frErr(r.error)); return r.data;
+    },
+    createAccount: async function (email, password, role) {
+      if (!this.online || navigator.onLine === false) throw new Error('Pas de connexion Internet : la création d\'un compte demande d\'être en ligne.');
+      var r = await sb.functions.invoke('soneb-admin', { body: { action: 'creer_compte', email: email, password: password, role: role } });
+      if (r.error) {
+        var msg = r.error.message;
+        try { var b = r.error.context && await r.error.context.json(); if (b && b.error) msg = b.error; } catch (e) {}
+        throw new Error(frErr(msg));
+      }
+      if (r.data && r.data.error) throw new Error(r.data.error);
+      return r.data;
     },
     removeMember: async function (uid) {
       var r = await sb.rpc('soneb_retirer_membre', { p_user_id: uid });
@@ -3588,7 +3601,7 @@ class SonebApp extends React.Component {
       ),
       h('section', { className: 'card' },
         h('h2', null, 'Comptes ayant accès'),
-        h('p', { className: 'lead' }, isAdmin ? 'Pour donner accès à une personne : créez d\'abord son compte dans Supabase (Authentication, Users, « Add user »), puis ajoutez son email ici.' : 'Seul un administrateur peut ajouter ou retirer des comptes.'),
+        h('p', { className: 'lead' }, isAdmin ? 'Pour une personne qui a déjà un compte, saisissez son email puis « Ajouter l\'accès ». Pour une nouvelle personne, utilisez « Créer un nouveau compte » : vous choisissez son mot de passe et vous le lui transmettez.' : 'Seul un administrateur peut ajouter ou retirer des comptes.'),
         membres === 'loading' || membres === null ? h('div', { className: 'empty' }, 'Chargement des comptes…') :
         membres.error ? h('div', { className: 'empty' }, membres.error) :
         this.tbl([
@@ -3605,9 +3618,37 @@ class SonebApp extends React.Component {
           F('Rôle', h('select', { className: 'inp', value: compte.role, onChange: e => uc('role', e.target.value) }, h('option', { value: 'utilisateur' }, 'Utilisateur'), h('option', { value: 'admin' }, 'Administrateur'))),
           h('div', { className: 'fld' }, this.btn('+ Ajouter l\'accès', () => {
             if (!compte.email) return this.flash('error', 'Saisissez l\'email du compte');
-            c.addMember(compte.email, compte.role).then(m => { this.flash('success', 'Accès donné à ' + m); uc('email', ''); this.loadMembres(); }).catch(e => this.flash('error', e.message));
+            c.addMember(compte.email, compte.role).then(m => { this.flash('success', 'Accès donné à ' + m); uc('email', ''); this.loadMembres(); }).catch(e => {
+              if (/Aucun compte/i.test(e.message)) { this.setState({ compte: { ...this.state.compte, creer: true, nEmail: compte.email, nRole: compte.role } }); this.flash('error', 'Aucun compte pour ' + compte.email + ' : créez-le ci-dessous'); }
+              else this.flash('error', e.message);
+            });
           }, { background: 'var(--primary)', color: 'white' }))
-        )
+        ),
+        isAdmin && !compte.creer && h('div', { style: { marginTop: 12 } }, this.btn('+ Créer un nouveau compte', () => uc('creer', true), { background: 'var(--surface)' })),
+        isAdmin && compte.creer && h('div', { className: 'acc-new' },
+          h('h3', null, 'Créer un nouveau compte'),
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)', gap: 12 } },
+            F('Email de connexion', h('input', { className: 'inp', type: 'email', autoComplete: 'off', value: compte.nEmail || '', placeholder: 'prenom@exemple.com', onChange: e => uc('nEmail', e.target.value) })),
+            F('Rôle', h('select', { className: 'inp', value: compte.nRole || 'utilisateur', onChange: e => uc('nRole', e.target.value) }, h('option', { value: 'utilisateur' }, 'Utilisateur'), h('option', { value: 'admin' }, 'Administrateur')))),
+          h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } },
+            F('Mot de passe (8 caractères minimum)', h('input', { className: 'inp', type: 'password', autoComplete: 'new-password', value: compte.nPw1 || '', onChange: e => uc('nPw1', e.target.value) })),
+            F('Confirmer le mot de passe', h('input', { className: 'inp', type: 'password', autoComplete: 'new-password', value: compte.nPw2 || '', onChange: e => uc('nPw2', e.target.value) }))),
+          h('p', { className: 'lead', style: { margin: 0 } }, 'Le compte est prêt tout de suite, sans email de confirmation. La personne pourra changer son mot de passe dans Paramètres → Mon mot de passe.'),
+          h('div', { className: 'btn-row' },
+            this.btn(compte.enCours ? 'Création…' : 'Créer le compte et donner l\'accès', () => {
+              const em = String(compte.nEmail || '').trim();
+              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return this.flash('error', 'Saisissez une adresse email valide');
+              if ((compte.nPw1 || '').length < 8) return this.flash('error', 'Mot de passe : au moins 8 caractères');
+              if (compte.nPw1 !== compte.nPw2) return this.flash('error', 'Les deux mots de passe ne correspondent pas');
+              if (compte.enCours) return;
+              uc('enCours', true);
+              c.createAccount(em, compte.nPw1, compte.nRole || 'utilisateur').then(r => {
+                this.setState({ compte: { ...this.state.compte, creer: false, enCours: false, nEmail: '', nPw1: '', nPw2: '', email: '' } });
+                this.flash('success', 'Compte créé pour ' + r.email + (r.role === 'admin' ? ' (administrateur)' : '') + ' : transmettez-lui son mot de passe');
+                this.loadMembres();
+              }).catch(e => { uc('enCours', false); this.flash('error', e.message); });
+            }, { background: 'var(--primary)', color: 'white' }),
+            this.btn('Annuler', () => this.setState({ compte: { ...this.state.compte, creer: false, nPw1: '', nPw2: '' } }), { background: 'var(--surface)' })))
       ),
       h('section', { className: 'card' },
         h('h2', null, 'Mon mot de passe'),
