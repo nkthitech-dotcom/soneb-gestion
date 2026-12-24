@@ -580,6 +580,10 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .dr-g legend{font-size:13px;font-weight:800;color:var(--muted);margin-bottom:2px;}
 .dr-m{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--ink);}
 .dr-note{margin:8px 0 2px;font-size:13px;color:var(--muted);}
+.dr-mags{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 12px 10px;margin:0;display:flex;flex-direction:column;gap:6px;}
+.dr-mags legend{font-weight:700;font-size:13.5px;color:var(--ink);padding:0 4px;}
+.dr-mag-l{display:flex;flex-wrap:wrap;gap:6px 16px;padding-left:22px;}
+.badge-mag{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;background:var(--primary-tint);color:var(--primary);font-weight:700;font-size:13px;}
 
 </style>
 </head>
@@ -1709,7 +1713,7 @@ class SonebApp extends React.Component {
       const tot = parseFloat(data.totalHT) || 0, q = parseFloat(data.qteEntree) || 0, pr = this.gp(data.produitId);
       lignes = [pr && q > 0 ? { produitId: pr.id, designation: pr.designation, qte: q, pu: Math.round(tot / q * 100) / 100, pt: tot } : { produitId: '', designation: data.objet || 'Facture ' + (data.numero || ''), qte: 1, pu: tot, pt: tot }];
     }
-    this.setState({ objetLibre: false, modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
+    this.setState({ objetLibre: false, modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), magasinId: this.magDefaut(), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
   }
 
   lignesSaisies() {
@@ -1844,7 +1848,7 @@ class SonebApp extends React.Component {
     this.openDoc('ff', { fournisseurId: br.fournisseurId, objet: br.objet || '', lignes: (br.lignes || []).map(l => ({ ...l })), bcId: br.bcId || '', bcRef: br.bcRef || '', brId: br.id, brRef: br.numero, magasinId: br.magasinId || 'principal' });
   }
   rBonsReception() {
-    const h = React.createElement, s = this.state, L = s.bonsReception || [];
+    const h = React.createElement, s = this.state, L = (s.bonsReception || []).filter(b => this.voitMag(b.magasinId));
     const fl = this.filtreAchats(L, 'brMois');
     const qte = r => (r.lignes || []).reduce((t, l) => t + (parseFloat(l.qte) || 0), 0);
     const facture = r => (s.facturesFournisseurs || []).find(f => f.brId === r.id) || (r.bcId && (s.facturesFournisseurs || []).find(f => f.bcId === r.bcId));
@@ -2213,7 +2217,7 @@ class SonebApp extends React.Component {
     const prix = (r, k, lbl) => h('input', { type: 'number', min: 0, step: 0.5, className: 'inp', 'aria-label': lbl + ' de ' + r.designation, value: r[k] ?? '',
       onChange: e => { const v = parseFloat(e.target.value) || 0; this.save({ produits: this.state.produits.map(p => p.id === r.id ? { ...p, [k]: v } : p) }); },
       style: { width: 120, textAlign: 'right', padding: '5px 8px' } });
-    const stock = r => h('span', { style: { fontWeight: 700, color: this.stockQte(r.id) > 0 ? 'var(--success)' : 'var(--muted)' } }, this.fmt(this.stockQte(r.id)) + ' ' + (r.unite || ''));
+    const stock = r => h('span', { style: { fontWeight: 700, color: this.stockQteVu(r.id) > 0 ? 'var(--success)' : 'var(--muted)' } }, this.fmt(this.stockQteVu(r.id)) + ' ' + (r.unite || ''));
     const act = r => h('div', { style: { display: 'flex', gap: 4 } },
       this.btn('✏️', () => this.openFrm('produit', r)),
       this.btn('🗑', () => { if (confirm('Supprimer « ' + r.designation + ' » ?')) this.save({ produits: this.state.produits.filter(p => p.id !== r.id) }); }));
@@ -2707,6 +2711,13 @@ class SonebApp extends React.Component {
   }
   magNom(id) { const m = this.magasins().find(x => x.id === (id || 'principal')); return m ? m.nom : (id || 'Magasin principal'); }
   saveMagasins(L) { this.save({ parametres: { ...(this.state.parametres || {}), magasins: L } }); }
+  // magasins que ce compte peut suivre (tous, sauf si ses droits en limitent la liste)
+  restreintMag() { const c = window.SONEB_CLOUD, d = c && c.role !== 'admin' && c.droits; return !!(d && Array.isArray(d.magasins) && d.magasins.length); }
+  magasinsVus() { const L = this.magasins(); if (!this.restreintMag()) return L; const ids = window.SONEB_CLOUD.droits.magasins; return L.filter(m => ids.indexOf(m.id) >= 0); }
+  voitMag(id) { return !this.restreintMag() || this.magasinsVus().some(m => m.id === (id || 'principal')); }
+  magDefaut() { const V = this.magasinsVus(); return this.restreintMag() ? ((V[0] || {}).id || 'principal') : 'principal'; }
+  stockQteVu(pid) { return this.restreintMag() ? this.magasinsVus().reduce((t, m) => t + this.stockQte(pid, m.id), 0) : this.stockQte(pid); }
+  stockDoc(pid) { const m = (this.state.form || {}).magasinId; return m ? this.stockQte(pid, m) : this.stockQteVu(pid); }
 
   // ── Modes de paiement et banques ──
   get BANQUES_DEFAUT() { return ['Bankily', 'Masrvi', 'Sedad', 'BIM BANK', 'Click']; }
@@ -2776,7 +2787,7 @@ class SonebApp extends React.Component {
   }
 
   rEtatStock() {
-    const h = React.createElement, L = this.magasins(), mag = this.state.etatMag || '';
+    const h = React.createElement, L = this.magasinsVus(), R = this.restreintMag(), mag = R && !L.some(x => x.id === this.state.etatMag) ? ((L[0] || {}).id || '') : (this.state.etatMag || '');
     const seuils = this.state.stockSeuils || {};
     const rows = this.lignesEtatStock(mag || null);
     const m = L.find(x => x.id === mag);
@@ -2793,7 +2804,7 @@ class SonebApp extends React.Component {
       ]),
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
         L.length > 1 && h('div', { className: 'es-tabs' },
-          ...[{ id: '', nom: 'Tous les magasins' }, ...L].map(x => h('button', { key: x.id || 'tous', className: 'es-tab' + (x.id === mag ? ' on' : ''), onClick: () => this.setState({ etatMag: x.id }) },
+          ...[...(R ? [] : [{ id: '', nom: 'Tous les magasins' }]), ...L].map(x => h('button', { key: x.id || 'tous', className: 'es-tab' + (x.id === mag ? ' on' : ''), onClick: () => this.setState({ etatMag: x.id }) },
             x.nom, x.responsable ? h('small', null, 'resp. ' + x.responsable) : null))),
         h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 } },
           this.sCard('Total Unités à Jour', this.fmt(totalUnites) + ' unités', m ? m.nom : 'Tous produits confondus', 'var(--brand)'),
@@ -2842,7 +2853,7 @@ class SonebApp extends React.Component {
     this.openPrintWindow(this.htmlEtatStock([{ m, rows: rows || this.lignesEtatStock(magId || null) }]));
   }
   printEtatStockMagasins() {
-    this.openPrintWindow(this.htmlEtatStock(this.magasins().map(m => ({ m, rows: this.lignesEtatStock(m.id) }))));
+    this.openPrintWindow(this.htmlEtatStock(this.magasinsVus().map(m => ({ m, rows: this.lignesEtatStock(m.id) }))));
   }
   htmlEtatStock(sections) {
     const f = v => this.fmt(v);
@@ -2876,21 +2887,53 @@ class SonebApp extends React.Component {
     }, 0);
   }
 
+  creerInventaire() {
+    const s = this.state, inventaires = s.inventaires || [], V = this.magasinsVus();
+    const mag = V.some(m => m.id === s.invMag) ? s.invMag : this.magDefaut();
+    const ref = 'INV-' + this.pad(inventaires.length + 1, 4);
+    const lignes = (s.produits || []).map(p => ({ produitId: p.id, qteTheorique: this.stockQte(p.id, mag), qtePhysique: '', ecart: 0 }));
+    const inv = { id: this.uid(), reference: ref, date: this.today(), statut: 'En cours', lignes, note: '', magasinId: mag };
+    this.save({ inventaires: [...inventaires, inv], inventaireActif: inv.id });
+    this.setState({ module: 'inventaire' });
+    this.flash('success', 'Inventaire ' + ref + ' créé pour ' + this.magNom(mag) + ' : saisissez les quantités physiques');
+  }
+  validerInventaire(invId) {
+    const { inventaires, stockMouvements } = this.state;
+    const inv = (inventaires || []).find(i => i.id === invId);
+    if (!inv) return;
+    if (inv.lignes.some(l => l.qtePhysique === '' || l.qtePhysique === undefined) && !confirm('Certaines lignes sont vides. Valider quand même ?')) return;
+    const mag = inv.magasinId || 'principal';
+    const regs = inv.lignes.filter(l => l.qtePhysique !== '' && l.qtePhysique !== undefined && l.ecart !== 0).map(l => ({
+      id: this.uid(), type: l.ecart > 0 ? 'Entrée' : 'Sortie', date: inv.date, produitId: l.produitId, qte: Math.abs(l.ecart), magasinId: mag,
+      reference: inv.reference, note: 'Régularisation inventaire ' + inv.reference + (l.ecart > 0 ? ' (surplus)' : ' (manquant)') }));
+    const upd = { inventaires: inventaires.map(i => i.id === invId ? { ...i, statut: 'Validé', dateValidation: this.today() } : i), inventaireActif: null };
+    if (regs.length) upd.stockMouvements = [...(stockMouvements || []), ...regs];
+    this.save(upd);
+    this.flash('success', 'Inventaire validé (' + this.magNom(mag) + ') : ' + regs.length + ' régularisation(s) appliquée(s)');
+  }
+  choixMagInventaire() {
+    const h = React.createElement, V = this.magasinsVus();
+    if (V.length < 2) return V.length && this.magasins().length > 1 ? h('span', { className: 'badge-mag' }, this.magNom(V[0].id)) : null;
+    const v = V.some(m => m.id === this.state.invMag) ? this.state.invMag : this.magDefaut();
+    return h('label', { className: 'db-f', style: { flexDirection: 'row', alignItems: 'center', gap: 6 } }, h('span', null, 'Magasin'),
+      h('select', { className: 'inp', value: v, onChange: e => this.setState({ invMag: e.target.value }), style: { width: 'auto' } }, ...V.map(m => h('option', { key: m.id, value: m.id }, m.nom))));
+  }
+
   champMagasin(type) {
-    const L = this.magasins(); if (L.length < 2) return null;
+    const L = this.magasinsVus(); if (L.length < 2) return null;
     const h = React.createElement, f = this.state.form || {};
     const lib = type === 'facture' || type === 'bl' ? 'Magasin de sortie' : 'Magasin de réception';
     return h('div', { className: 'fld' }, h('label', null, lib),
-      h('select', { className: 'inp', value: f.magasinId || 'principal', onChange: e => this.uf('magasinId', e.target.value) },
+      h('select', { className: 'inp', value: f.magasinId || this.magDefaut(), onChange: e => this.uf('magasinId', e.target.value) },
         ...L.map(m => h('option', { key: m.id, value: m.id }, m.nom + (m.responsable ? ' — resp. ' + m.responsable : '')))));
   }
 
   rModalMvt() {
-    const h = React.createElement, s = this.state, f = s.form || {}, L = this.magasins();
+    const h = React.createElement, s = this.state, f = s.form || {}, L = this.magasinsVus(), TOUS = this.magasins();
     const set = (k, v) => this.setState({ form: { ...this.state.form, [k]: v } });
     const fld = (l, el) => h('div', { className: 'fld' }, h('label', null, l), el);
     const inp = (k, o = {}) => h('input', { className: 'inp', type: o.t || 'text', placeholder: o.ph || '', value: f[k] ?? '', onChange: e => set(k, e.target.value) });
-    const selMag = k => h('select', { className: 'inp', value: f[k] || '', onChange: e => set(k, e.target.value) }, h('option', { value: '' }, '— Choisir —'), ...L.map(m => h('option', { key: m.id, value: m.id }, m.nom + (m.responsable ? ' — resp. ' + m.responsable : ''))));
+    const selMag = k => h('select', { className: 'inp', value: f[k] || '', onChange: e => set(k, e.target.value) }, h('option', { value: '' }, '— Choisir —'), ...(k === 'versMagasinId' ? TOUS.filter(m => m.id !== f.magasinId) : L).map(m => h('option', { key: m.id, value: m.id }, m.nom + (m.responsable ? ' — resp. ' + m.responsable : ''))));
     const tr = f.type === 'Transfert', p = this.gp(f.produitId);
     const titre = tr ? 'Transfert entre magasins' : f.type === 'Sortie' ? 'Sortie de stock' : 'Entrée de stock';
     const enreg = () => {
@@ -2918,17 +2961,18 @@ class SonebApp extends React.Component {
   }
 
   rStock() {
-    const h = React.createElement, s = this.state, L = this.magasins(), mf = s.magFiltre || '';
+    const h = React.createElement, s = this.state, L = this.magasinsVus(), TOUS = this.magasins(), R = this.restreintMag(), mf = s.magFiltre || '';
     const q = String(s.search || '').toLowerCase();
-    const mv = (s.stockMouvements || []).filter(m => !mf || (m.magasinId || 'principal') === mf || m.versMagasinId === mf)
+    const mv = (s.stockMouvements || []).filter(m => !R || this.voitMag(m.magasinId) || (m.versMagasinId && this.voitMag(m.versMagasinId)))
+      .filter(m => !mf || (m.magasinId || 'principal') === mf || m.versMagasinId === mf)
       .filter(m => !q || [this.gp(m.produitId)?.designation, m.type, m.reference, m.note, this.magNom(m.magasinId)].some(v => String(v || '').toLowerCase().includes(q)))
       .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    const nouv = type => this.setState({ modal: { type: 'mvt' }, editId: null, formLignes: [], form: { type, date: this.today(), magasinId: mf || 'principal', versMagasinId: type === 'Transfert' ? (L.find(m => m.id !== (mf || 'principal')) || {}).id : '' } });
+    const nouv = type => this.setState({ modal: { type: 'mvt' }, editId: null, formLignes: [], form: { type, date: this.today(), magasinId: mf || this.magDefaut(), versMagasinId: type === 'Transfert' ? (TOUS.find(m => m.id !== (mf || this.magDefaut())) || {}).id : '' } });
     const signe = m => { if (m.type !== 'Transfert') return m.type === 'Sortie' ? -1 : 1; if (!mf) return 0; return m.versMagasinId === mf ? 1 : -1; };
-    const prods = (s.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0) || this.stockQte(p.id) !== 0);
-    const edit = (i, k, v) => this.saveMagasins(L.map((m, j) => j === i ? { ...m, [k]: v } : m));
-    const ajouter = () => { const nom = prompt('Nom du nouveau magasin :'); if (!nom) return; const resp = prompt('Responsable du magasin :') || ''; this.saveMagasins([...L, { id: 'mag-' + Date.now().toString(36), nom: nom.trim(), responsable: resp.trim() }]); };
-    const suppr = m => { if ((s.stockMouvements || []).some(x => (x.magasinId || 'principal') === m.id || x.versMagasinId === m.id)) return this.flash('error', 'Ce magasin a des mouvements : il ne peut pas être supprimé'); if (confirm('Supprimer le magasin « ' + m.nom + ' » ?')) this.saveMagasins(L.filter(x => x.id !== m.id)); };
+    const prods = (s.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0) || (!R && this.stockQte(p.id) !== 0));
+    const edit = (i, k, v) => { const id = L[i].id; this.saveMagasins(TOUS.map(m => m.id === id ? { ...m, [k]: v } : m)); };
+    const ajouter = () => { const nom = prompt('Nom du nouveau magasin :'); if (!nom) return; const resp = prompt('Responsable du magasin :') || ''; this.saveMagasins([...TOUS, { id: 'mag-' + Date.now().toString(36), nom: nom.trim(), responsable: resp.trim() }]); };
+    const suppr = m => { if ((s.stockMouvements || []).some(x => (x.magasinId || 'principal') === m.id || x.versMagasinId === m.id)) return this.flash('error', 'Ce magasin a des mouvements : il ne peut pas être supprimé'); if (confirm('Supprimer le magasin « ' + m.nom + ' » ?')) this.saveMagasins(TOUS.filter(x => x.id !== m.id)); };
     return h('div', { style: { flex: 1, overflow: 'auto' } },
       this.pgHdr('Gestion de stock', 'Entrées, sorties et transferts, par magasin', [
         this.btn('🖨 Stock par magasin', () => this.printStockMagasins(), { background: 'var(--surface)' }),
@@ -2937,19 +2981,19 @@ class SonebApp extends React.Component {
         this.btn('+ Entrée', () => nouv('Entrée'), { background: 'var(--success)', color: 'white' })]),
       h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
         h('section', { className: 'panel' },
-          h('div', { className: 'panel-h' }, h('h2', null, 'Magasins de stockage'), this.btn('+ Ajouter un magasin', ajouter, { background: 'var(--surface)', padding: '4px 10px' })),
+          h('div', { className: 'panel-h' }, h('h2', null, R ? (L.length > 1 ? 'Mes magasins' : 'Mon magasin') : 'Magasins de stockage'), !R && this.btn('+ Ajouter un magasin', ajouter, { background: 'var(--surface)', padding: '4px 10px' })),
           h('div', { className: 'mag-list' }, ...L.map((m, i) => h('div', { key: m.id, className: 'mag-card' + (mf === m.id ? ' on' : '') },
-            h('input', { className: 'inp mag-nom', 'aria-label': 'Nom du magasin', value: m.nom, onChange: e => edit(i, 'nom', e.target.value) }),
-            h('label', { className: 'mag-resp' }, h('span', null, 'Responsable'), h('input', { className: 'inp', value: m.responsable || '', placeholder: '—', onChange: e => edit(i, 'responsable', e.target.value) })),
+            R ? h('div', { className: 'mag-nom', style: { fontWeight: 800, fontSize: 15, padding: '6px 2px' } }, m.nom) : h('input', { className: 'inp mag-nom', 'aria-label': 'Nom du magasin', value: m.nom, onChange: e => edit(i, 'nom', e.target.value) }),
+            R ? h('div', { className: 'mag-resp' }, h('span', null, 'Responsable'), h('b', null, m.responsable || '—')) : h('label', { className: 'mag-resp' }, h('span', null, 'Responsable'), h('input', { className: 'inp', value: m.responsable || '', placeholder: '—', onChange: e => edit(i, 'responsable', e.target.value) })),
             h('div', { className: 'mag-tot' }, h('span', null, prods.filter(p => this.stockQte(p.id, m.id) > 0).length + ' produit(s) en stock')),
             h('div', { className: 'btn-row' }, this.btn(mf === m.id ? 'Voir tous' : 'Voir ses mouvements', () => this.setState({ magFiltre: mf === m.id ? '' : m.id }), { background: 'var(--surface)', padding: '3px 9px' }),
-              m.id !== 'principal' && this.btn('🗑', () => suppr(m), { background: 'var(--surface)', padding: '3px 9px' })))))),
+              !R && m.id !== 'principal' && this.btn('🗑', () => suppr(m), { background: 'var(--surface)', padding: '3px 9px' })))))),
         h('section', { className: 'panel' },
           h('div', { className: 'panel-h' }, h('h2', null, 'Stock par magasin')),
           prods.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl' },
             h('thead', null, h('tr', null, h('th', null, 'Produit'), ...L.map(m => h('th', { key: m.id, className: 'r' }, m.nom, m.responsable ? h('div', { className: 'mag-th' }, 'resp. ' + m.responsable) : null)), h('th', { className: 'r' }, 'Total'))),
             h('tbody', null, ...prods.map(p => h('tr', { key: p.id }, h('td', null, p.designation), ...L.map(m => { const v = this.stockQte(p.id, m.id); return h('td', { key: m.id, className: 'r', style: { fontWeight: 700, color: v < 0 ? 'var(--danger)' : v > 0 ? 'var(--ink)' : 'var(--muted)' } }, this.fmt(v)); }),
-              h('td', { className: 'r', style: { fontWeight: 800 } }, this.fmt(this.stockQte(p.id)) + ' ' + (p.unite || '')))))))
+              h('td', { className: 'r', style: { fontWeight: 800 } }, this.fmt(this.stockQteVu(p.id)) + ' ' + (p.unite || '')))))))
             : h('div', { className: 'empty' }, 'Aucun stock enregistré.')),
         h('div', { className: 'btn-row', style: { alignItems: 'center' } },
           h('input', { className: 'inp', placeholder: 'Rechercher un mouvement…', 'aria-label': 'Rechercher', value: s.search || '', onChange: e => this.setState({ search: e.target.value }), style: { width: 280 } }),
@@ -2966,12 +3010,12 @@ class SonebApp extends React.Component {
   }
 
   printStockMagasins() {
-    const L = this.magasins(), P = (this.state.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0));
+    const L = this.magasinsVus(), P = (this.state.produits || []).filter(p => L.some(m => this.stockQte(p.id, m.id) !== 0));
     const css = '*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000;margin-bottom:24px}table{width:100%;border-collapse:collapse}th{background:#1e3a5f;color:#fff;padding:6px 8px;border:1px solid #2d5080}td{border:1px solid #cbd5e1;padding:5px 8px}td.r,th.r{text-align:right}tfoot td{font-weight:700;background:#eef3fb}@media print{body{margin-bottom:0}}';
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Stock par magasin</title><style>' + css + '</style></head><body>' + this.sonebHdr()
       + '<div style="padding:12px 20px"><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px"><div style="font-size:19px;font-weight:800">ÉTAT DU STOCK PAR MAGASIN</div><div style="color:#444">Au ' + new Date().toLocaleDateString('fr-FR') + '</div></div>'
       + '<table><thead><tr><th style="text-align:left">Produit</th>' + L.map(m => '<th class="r">' + m.nom + (m.responsable ? '<br><span style="font-weight:400;font-size:12px">resp. ' + m.responsable + '</span>' : '') + '</th>').join('') + '<th class="r">Total</th></tr></thead><tbody>'
-      + P.map(p => '<tr><td>' + p.designation + '</td>' + L.map(m => '<td class="r">' + this.fmt(this.stockQte(p.id, m.id)) + '</td>').join('') + '<td class="r"><b>' + this.fmt(this.stockQte(p.id)) + ' ' + (p.unite || '') + '</b></td></tr>').join('')
+      + P.map(p => '<tr><td>' + p.designation + '</td>' + L.map(m => '<td class="r">' + this.fmt(this.stockQte(p.id, m.id)) + '</td>').join('') + '<td class="r"><b>' + this.fmt(this.stockQteVu(p.id)) + ' ' + (p.unite || '') + '</b></td></tr>').join('')
       + '</tbody></table>'
       + '<div style="margin-top:36px;display:flex;justify-content:space-around">' + L.map(m => '<div style="text-align:center;min-width:180px"><div style="font-weight:700">' + m.nom + '</div><div style="color:#444">Responsable : ' + (m.responsable || '—') + '</div><div style="margin-top:40px;border-top:1px solid #555;padding-top:4px;font-size:13px">Visa</div></div>').join('') + '</div>'
       + '</div></body></html>';
@@ -3566,16 +3610,17 @@ class SonebApp extends React.Component {
     // m : { role, droits } d'un compte → valeur de l'éditeur
     if (!m || m.role === 'admin') return { profil: 'admin', modules: this.tousModules(), lecture: false };
     const d = m.droits;
-    if (!d) return { profil: 'complet', modules: this.tousModules(), lecture: false };
-    return { profil: d.profil || 'perso', modules: Array.isArray(d.modules) ? d.modules : this.tousModules(), lecture: !!d.lecture };
+    if (!d) return { profil: 'complet', modules: this.tousModules(), lecture: false, magasins: [] };
+    return { profil: d.profil || 'perso', modules: Array.isArray(d.modules) ? d.modules : this.tousModules(), lecture: !!d.lecture, magasins: Array.isArray(d.magasins) ? d.magasins : [] };
   }
   versServeur(v) {
     if (v.profil === 'admin') return { role: 'admin', droits: null };
-    return { role: 'utilisateur', droits: { profil: v.profil, modules: v.modules, lecture: !!v.lecture } };
+    return { role: 'utilisateur', droits: { profil: v.profil, modules: v.modules, lecture: !!v.lecture, magasins: v.magasins || [] } };
   }
   libDroits(m) {
     const v = this.droitsDe(m), P = this.PROFILS[v.profil] || this.PROFILS.perso;
-    return P.l + (v.lecture && v.profil !== 'consultation' ? ' · lecture seule' : '');
+    const mg = (v.magasins || []).length ? ' · ' + v.magasins.map(id => this.magNom(id)).join(', ') : '';
+    return P.l + (v.lecture && v.profil !== 'consultation' ? ' · lecture seule' : '') + mg;
   }
   peutVoir(k) {
     const c = window.SONEB_CLOUD;
@@ -3592,7 +3637,7 @@ class SonebApp extends React.Component {
     const h = React.createElement, P = this.PROFILS, o = opts || {};
     const choisir = k => {
       const p = P[k];
-      set({ profil: k, modules: p.m ? [...p.m] : (k === 'perso' ? v.modules : this.tousModules()), lecture: k === 'consultation' ? true : (k === 'admin' ? false : (P[v.profil] && P[v.profil].lecture ? false : v.lecture)) });
+      set({ magasins: v.magasins || [], profil: k, modules: p.m ? [...p.m] : (k === 'perso' ? v.modules : this.tousModules()), lecture: k === 'consultation' ? true : (k === 'admin' ? false : (P[v.profil] && P[v.profil].lecture ? false : v.lecture)) });
     };
     const groupes = []; let g = null;
     this.navDef(0).forEach(it => { if (it.div) { g = { l: it.div, L: [] }; groupes.push(g); } else if (it.k !== 'parametres') { if (!g) { g = { l: 'Général', L: [] }; groupes.push(g); } g.L.push(it); } });
@@ -3604,6 +3649,13 @@ class SonebApp extends React.Component {
         h('span', { className: 'dr-pl' }, P[k].l), h('span', { className: 'dr-pd' }, P[k].d)))),
       !admin && h('label', { className: 'dr-lect' }, h('input', { type: 'checkbox', checked: !!v.lecture, onChange: e => set({ ...v, lecture: e.target.checked }) }),
         h('span', null, h('b', null, 'Lecture seule'), ' — peut consulter et imprimer, mais ne peut rien créer, modifier ni supprimer (bloqué aussi par la base de données)')),
+      !admin && this.magasins().length > 1 && h('fieldset', { className: 'dr-mags' }, h('legend', null, 'Magasins que ce compte peut suivre'),
+        h('label', { className: 'dr-m' }, h('input', { type: 'radio', name: (o.nom || 'dr') + '-mag', checked: !(v.magasins || []).length, onChange: () => set({ ...v, magasins: [] }) }), 'Tous les magasins'),
+        h('label', { className: 'dr-m' }, h('input', { type: 'radio', name: (o.nom || 'dr') + '-mag', checked: (v.magasins || []).length > 0, onChange: () => set({ ...v, magasins: [this.magasins().find(m => m.id !== 'principal') || this.magasins()[0]].map(m => m.id) }) }), 'Seulement :'),
+        (v.magasins || []).length > 0 && h('div', { className: 'dr-mag-l' }, ...this.magasins().map(m => h('label', { key: m.id, className: 'dr-m' },
+          h('input', { type: 'checkbox', checked: v.magasins.indexOf(m.id) >= 0, onChange: () => { const S = new Set(v.magasins); S.has(m.id) ? S.delete(m.id) : S.add(m.id); if (S.size) set({ ...v, magasins: [...S] }); } }),
+          m.nom + (m.responsable ? ' (resp. ' + m.responsable + ')' : '')))),
+        h('p', { className: 'dr-note', style: { margin: 0 } }, 'Avec un choix limité, ce compte ne voit que le stock, les mouvements, les réceptions, les livraisons et les inventaires de ces magasins (filtré aussi par la base de données).')),
       !admin && h('details', { className: 'dr-mods', open: v.profil === 'perso' || o.ouvert },
         h('summary', null, 'Pages autorisées : ' + v.modules.length + ' / ' + this.tousModules().length + (v.profil === 'perso' ? '' : ' (cliquez pour ajuster)')),
         h('div', { className: 'dr-grid' }, ...groupes.filter(x => x.L.length).map(x => h('fieldset', { key: x.l, className: 'dr-g' }, h('legend', null, x.l),
@@ -3956,7 +4008,7 @@ class SonebApp extends React.Component {
       ),
       h('div', { className: 'side-act' },
         h('button', { type: 'button', onClick: () => this.exportData(), title: 'Télécharger une copie complète des données (JSON)' }, this.icon('download', { size: 15 }), 'Sauvegarder'),
-        h('button', { type: 'button', onClick: () => this.importData(), title: 'Remplacer les données par celles d\'un fichier de sauvegarde' }, this.icon('upload', { size: 15 }), 'Restaurer une sauvegarde'),
+        isAdmin && h('button', { type: 'button', onClick: () => this.importData(), title: 'Remplacer les données par celles d\'un fichier de sauvegarde' }, this.icon('upload', { size: 15 }), 'Restaurer une sauvegarde'),
         isAdmin && h('button', { type: 'button', className: 'danger', onClick: () => this.clearAllData() }, this.icon('trash', { size: 15 }), 'Tout supprimer')
       )
     );
@@ -4441,16 +4493,6 @@ class SonebApp extends React.Component {
     return (this.state.stockMouvements||[]).filter(m=>m.produitId===produitId&&m.type==='Sortie').reduce((s,m)=>s+m.qte,0);
   }
 
-  creerInventaire() {
-    const {produits,inventaires}=this.state;
-    const ref='INV-'+this.pad(inventaires.length+1,4);
-    const lignes=produits.map(p=>({produitId:p.id,qteTheorique:this.stockQte(p.id),qtePhysique:'',ecart:0}));
-    const inv={id:this.uid(),reference:ref,date:this.today(),statut:'En cours',lignes,note:''};
-    this.save({inventaires:[...inventaires,inv],inventaireActif:inv.id});
-    this.setState({module:'inventaire'});
-    this.flash('success','Inventaire '+ref+' créé — saisissez les quantités physiques');
-  }
-
   majQtePhysique(invId, produitId, val) {
     const {inventaires}=this.state;
     const upd=inventaires.map(inv=>{
@@ -4463,29 +4505,6 @@ class SonebApp extends React.Component {
       return {...inv,lignes};
     });
     this.save({inventaires:upd});
-  }
-
-  validerInventaire(invId) {
-    const {inventaires,stockMouvements}=this.state;
-    const inv=inventaires.find(i=>i.id===invId);
-    if(!inv) return;
-    const incomplet=inv.lignes.some(l=>l.qtePhysique===''||l.qtePhysique===undefined);
-    if(incomplet&&!confirm('Certaines lignes sont vides. Valider quand même ?')) return;
-    // Créer mouvements de régularisation pour les écarts
-    const regs=inv.lignes.filter(l=>l.qtePhysique!==''&&l.qtePhysique!==undefined&&l.ecart!==0).map(l=>({
-      id:this.uid(),
-      type:l.ecart>0?'Entrée':'Sortie',
-      date:inv.date,
-      produitId:l.produitId,
-      qte:Math.abs(l.ecart),
-      reference:inv.reference,
-      note:'Régularisation inventaire '+inv.reference+(l.ecart>0?' (surplus)':' (manquant)')
-    }));
-    const updInv=inventaires.map(i=>i.id===invId?{...i,statut:'Validé',dateValidation:this.today()}:i);
-    const upd={inventaires:updInv,inventaireActif:null};
-    if(regs.length) upd.stockMouvements=[...(stockMouvements||[]),...regs];
-    this.save(upd);
-    this.flash('success','Inventaire validé — '+regs.length+' régularisation(s) appliquée(s)');
   }
 
   printInventaire(inv, vierge=false) {
@@ -4513,7 +4532,7 @@ class SonebApp extends React.Component {
       +'<div style="padding:14px 22px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">'
       +'<div><div style="font-size:20px;font-weight:900;border:2px solid #1e3a5f;border-radius:6px;padding:5px 18px;display:inline-block;">'+(vierge?'FICHE INVENTAIRE (VIERGE)':'RÉSULTAT INVENTAIRE')+'</div>'
-      +'<div style="font-size:22px;font-weight:800;margin-top:8px;color:#0f172a;">Référence : '+inv.reference+'</div></div>'
+      +'<div style="font-size:22px;font-weight:800;margin-top:8px;color:#0f172a;">Référence : '+inv.reference+'</div>'+(inv.magasinId&&this.magasins().length>1?'<div style="font-size:15px;font-weight:700;margin-top:4px;">Magasin : '+this.magNom(inv.magasinId)+'</div>':'')+'</div>'
       +'<div style="text-align:right;font-size:13px;color:#64748b;">'
       +'<div>Date d\'inventaire : <strong>'+this.fmtD(inv.date)+'</strong></div>'
       +(inv.dateValidation&&!vierge?'<div>Validé le : <strong>'+this.fmtD(inv.dateValidation)+'</strong></div>':'')
@@ -4545,6 +4564,7 @@ class SonebApp extends React.Component {
 
     return h('div',{style:{flex:1,overflow:'auto'}},
       this.pgHdr('Système Inventaire','Inventaire physique, écarts et régularisations',[
+        !inv&&this.choixMagInventaire(),
         !inv&&this.btn('+ Nouvel Inventaire',()=>this.creerInventaire(),{background:'var(--primary)',color:'white'}),
         inv&&this.btn('🖨 Vierge',()=>this.printInventaire(inv,true),{background:'var(--muted)',color:'white'}),
         inv&&this.btn('🖨 Rempli',()=>this.printInventaire(inv,false),{background:'var(--primary)',color:'white'}),
@@ -4556,7 +4576,7 @@ class SonebApp extends React.Component {
         inv&&h('div',{style:{background:'var(--surface)',borderRadius:12,border:'1px solid var(--line)',overflow:'hidden',boxShadow:'0 1px 3px rgba(15,23,42,0.06)'}},
           h('div',{style:{background:'linear-gradient(135deg,var(--brand),var(--primary))',padding:'14px 20px',display:'flex',justifyContent:'space-between',alignItems:'center'}},
             h('div',null,
-              h('div',{style:{fontSize:14,fontWeight:800,color:'white',}},inv.reference+' – Inventaire en cours'),
+              h('div',{style:{fontSize:14,fontWeight:800,color:'white',}},inv.reference+' – Inventaire en cours'+(inv.magasinId&&this.magasins().length>1?' · '+this.magNom(inv.magasinId):'')),
               h('div',{style:{fontSize:13,color:'var(--primary-soft)',marginTop:2}},'Date : '+this.fmtD(inv.date)+' · '+inv.lignes.length+' produits')
             ),
             h('div',{style:{display:'flex',gap:16}},
@@ -4793,7 +4813,7 @@ class SonebApp extends React.Component {
     const p=this.state.parametres||{}; const totalHT=this.getTotal(); const numero=form.numero||this.buildNum(p.blPrefixe||'BL',numBL,p.blPad||4,p.blAnne);
     const rec={...form,lignes:formLignes,totalHT,numero};
     // Vérifier stock suffisant
-    const manque=formLignes.filter(l=>l.produitId&&l.qte>0&&this.stockQte(l.produitId)<(parseFloat(l.qte)||0));
+    const manque=formLignes.filter(l=>l.produitId&&l.qte>0&&this.stockDoc(l.produitId)<(parseFloat(l.qte)||0));
     if(manque.length && !confirm('⚠Stock insuffisant pour :\n'+manque.map(l=>(this.gp(l.produitId)?.designation||l.produitId)+' (dispo: '+this.stockQte(l.produitId)+', demandé: '+l.qte+')').join('\n')+'\n\nContinuer quand même ?')) return;
     this.save({bonsLivraison:editId?bonsLivraison.map(b=>b.id===editId?{...rec,id:editId}:b):[...bonsLivraison,{...rec,id:this.uid(),statut:'En cours'}],...(editId?{}:{numBL:numBL+1})});
     this.closeFrm(); this.flash('success','Bon de livraison enregistré (stock débité à la confirmation )');

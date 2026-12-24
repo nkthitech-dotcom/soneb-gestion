@@ -29,6 +29,7 @@ Deno.serve(async (req) => {
       profil: String(d.profil || "perso").slice(0, 30),
       modules: Array.isArray(d.modules) ? d.modules.map((x: unknown) => String(x).slice(0, 40)).slice(0, 60) : [],
       lecture: !!d.lecture,
+      magasins: Array.isArray(d.magasins) ? d.magasins.map((x: unknown) => String(x).slice(0, 60)).slice(0, 30) : [],
     };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Adresse e-mail invalide" }, 400);
     if (password.length < 8) return json({ error: "Mot de passe : 8 caractères minimum" }, 400);
