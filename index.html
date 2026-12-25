@@ -2719,25 +2719,6 @@ class SonebApp extends React.Component {
   stockQteVu(pid) { return this.restreintMag() ? this.magasinsVus().reduce((t, m) => t + this.stockQte(pid, m.id), 0) : this.stockQte(pid); }
   stockDoc(pid) { const m = (this.state.form || {}).magasinId; return m ? this.stockQte(pid, m) : this.stockQteVu(pid); }
 
-  // ── Orientation des relevés et tableaux imprimés ──
-  pageTableaux() {
-    const o = (this.state.parametres || {}).orientationTableaux || 'paysage';
-    return o === 'portrait' ? '@page{size:A4 portrait;margin:8mm;}' : o === 'choix' ? '@page{margin:8mm;}' : '@page{size:A4 landscape;margin:7mm;}';
-  }
-  cardOrientation(isAdmin) {
-    const h = React.createElement, o = (this.state.parametres || {}).orientationTableaux || 'paysage';
-    const opt = (k, l, d) => h('label', { key: k, className: 'dr-p' + (o === k ? ' on' : '') },
-      h('input', { type: 'radio', name: 'orient', checked: o === k, disabled: !isAdmin, onChange: () => { this.save({ parametres: { ...(this.state.parametres || {}), orientationTableaux: k } }); this.flash('success', 'Impression des relevés et tableaux : ' + l.toLowerCase()); } }),
-      h('span', { className: 'dr-pl' }, l), h('span', { className: 'dr-pd' }, d));
-    return h('section', { className: 'card' },
-      h('h2', null, 'Orientation des relevés et tableaux'),
-      h('p', { className: 'lead' }, 'S\'applique aux relevés de compte clients et fournisseurs et aux tableaux des factures clients et fournisseurs. Les devis, factures et bons de livraison restent en portrait.'),
-      h('div', { className: 'dr-profils', role: 'radiogroup', 'aria-label': 'Orientation' },
-        opt('paysage', 'Paysage', 'Recommandé : les notes tiennent sur une ligne en taille normale'),
-        opt('portrait', 'Portrait', 'Page en hauteur : le texte est réduit si une note est longue'),
-        opt('choix', 'Choisir à chaque impression', 'Vous choisissez portrait ou paysage dans la fenêtre d\'impression')));
-  }
-
   // ── Modes de paiement et banques ──
   get BANQUES_DEFAUT() { return ['Bankily', 'Masrvi', 'Sedad', 'BIM BANK', 'Click']; }
   banques() {
@@ -3750,7 +3731,6 @@ class SonebApp extends React.Component {
         ))
       ),
       this.cardObjets(isAdmin),
-      this.cardOrientation(isAdmin),
       this.cardBanques(isAdmin),
       h('section', { className: 'card' },
         h('h2', null, 'Cachet et signature'),
@@ -4715,7 +4695,7 @@ class SonebApp extends React.Component {
   printTableauFacturesFourn(fl, mois) {
     const total=fl.reduce((s,f)=>s+(f.totalHT||0),0);
     const payes=fl.filter(f=>f.statut==='Payé').reduce((s,f)=>s+(f.totalHT||0),0);
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}'+this.pageTableaux();
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}@page{size:A4 landscape;margin:8mm;}';
     const lignes=fl.map(f=>'<tr><td>'+f.numero+'</td><td>'+this.fmtD(f.date)+'</td><td>'+(this.gf(f.fournisseurId)?.nom||'—')+'</td><td>'+(f.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(f.totalHT)+' MRU</td><td style="text-align:center;" class="'+(f.statut==='Payé'?'paye':'impaye')+'">'+(f.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Fournisseurs'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -4749,7 +4729,7 @@ class SonebApp extends React.Component {
     const totalHT=fl.reduce((s,v)=>s+(v.totalHT||0),0);
     const payes=fl.filter(v=>v.statut==='Payé').reduce((s,v)=>s+(v.totalHT||0),0);
     const impayes=totalHT-payes;
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}'+this.pageTableaux();
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}@page{size:A4 landscape;margin:8mm;}';
     const lignes=fl.map(v=>'<tr><td>'+v.numero+'</td><td>'+(v.poNum||'—')+'</td><td>'+this.fmtD(v.date)+'</td><td style="white-space:nowrap">'+(this.gc(v.clientId)?.nom||'—')+'</td><td style="white-space:nowrap">'+(v.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(v.totalHT)+' MRU</td><td style="text-align:center;" class="'+(v.statut==='Payé'?'paye':'impaye')+'">'+(v.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Clients'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -5117,7 +5097,7 @@ class SonebApp extends React.Component {
     const totalD=rows.reduce((s,r)=>s+(r.debit||0),0);
     const totalC=rows.reduce((s,r)=>s+(r.credit||0),0);
     const periode=(opts.from||opts.to)?(((opts.from?'Du '+this.fmtD(opts.from):''))+(opts.to?' au '+this.fmtD(opts.to):'')):'Toutes périodes';
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 6px !important;}th{padding:7px 6px !important;}'+this.pageTableaux()+'td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:7px;padding:5px 10px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:0;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 6px !important;}th{padding:7px 6px !important;}@page{size:A4 landscape;margin:7mm;}td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:7px;padding:5px 10px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:0;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
     const rowsHtml=rows.map(r=>'<tr><td>'+this.fmtD(r.date)+'</td><td>'+r.type+'</td><td style="white-space:nowrap">'+(r.ref||'—')+'</td><td style="white-space:nowrap">'+(r.note||'')+'</td><td class="r" style="white-space:nowrap;color:'+(r.debit?'#dc2626':'#999')+';">'+(r.debit?this.fmt(r.debit):'')+'</td><td class="r" style="color:'+(r.credit?'#059669':'#999')+';">'+(r.credit?this.fmt(r.credit):'')+'</td><td class="r" style="font-weight:bold;color:'+(r.solde>0?'#dc2626':'#059669')+';">'+this.fmt(r.solde)+'</td></tr>').join('');
     return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Relevé – '+entity.nom+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
