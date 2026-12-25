@@ -3227,9 +3227,7 @@ class SonebApp extends React.Component {
 
   tbl(cols, rows, empty = 'Aucun enregistrement') {
     const h = React.createElement;
-    // pages où chaque texte reste sur une seule ligne (défilement horizontal si besoin)
-    const st = this.state, uneLigne = ['factures', 'reglFourn', 'releveFourn', 'releveCli'].indexOf(st.module) >= 0 || (st.module === 'achats' && st.achTab === 'pay');
-    const cls = c => c.r ? (uneLigne ? 'r nw' : 'r') : (c.l === '' ? 'act' : (uneLigne || /^(N°|Date|Code|Réf|Téléphone|Mode|Statut|Type)/.test(c.l || '') ? 'nw' : undefined));
+    const cls = c => c.r ? 'r' : (c.l === '' ? 'act' : (/^(N°|Date|Code|Réf|Téléphone|Mode|Statut|Type)/.test(c.l || '') ? 'nw' : undefined));
     return h('div', { className: 'tbl-wrap' },
       h('table', { className: 'tbl' },
         h('thead', null, h('tr', null, ...cols.map((c, i) => h('th', { key: i, className: cls(c) }, c.l ? this.title(c.l) : '')))),
@@ -4379,7 +4377,7 @@ class SonebApp extends React.Component {
           h('strong',null,'Solde reporté au '+(releveCliFrom?this.fmtD(releveCliFrom):'début')+' : '),this.fmt(reportBal)+' MRU'
         ),
         client&&rows.length>0&&this.tbl([
-          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Type',k:'type'},{l:'Référence',k:'ref'},{l:'Note',fn:r=>h('span',{style:{whiteSpace:'nowrap'}},r.note||'')},
+          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Type',k:'type'},{l:'Référence',k:'ref'},{l:'Note',k:'note'},
           {l:'Débit MRU',r:true,fn:r=>r.debit?h('span',{style:{color:'var(--danger)',fontWeight:600}},this.fmt(r.debit)):''},
           {l:'Crédit MRU',r:true,fn:r=>r.credit?h('span',{style:{color:'var(--success)',fontWeight:600}},this.fmt(r.credit)):''},
           {l:'Solde MRU',r:true,fn:r=>h('span',{style:{fontWeight:700,color:r.solde>0?'var(--danger)':'var(--success)'}},this.fmt(r.solde))},
@@ -4468,7 +4466,7 @@ class SonebApp extends React.Component {
           h('strong',null,'Solde reporté au '+(releveFournFrom?this.fmtD(releveFournFrom):'début')+' : '),this.fmt(reportBal)+' MRU'
         ),
         fourn&&rows.length>0&&this.tbl([
-          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Type',k:'type'},{l:'Référence',k:'ref'},{l:'Note',fn:r=>h('span',{style:{whiteSpace:'nowrap'}},r.note||'')},
+          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Type',k:'type'},{l:'Référence',k:'ref'},{l:'Note',k:'note'},
           {l:'Débit MRU',r:true,fn:r=>r.debit?h('span',{style:{color:'var(--danger)',fontWeight:600}},this.fmt(r.debit)):''},
           {l:'Crédit MRU',r:true,fn:r=>r.credit?h('span',{style:{color:'var(--success)',fontWeight:600}},this.fmt(r.credit)):''},
           {l:'Solde MRU',r:true,fn:r=>h('span',{style:{fontWeight:700,color:r.solde>0?'var(--danger)':'var(--success)'}},this.fmt(r.solde))},
@@ -4695,7 +4693,7 @@ class SonebApp extends React.Component {
   printTableauFacturesFourn(fl, mois) {
     const total=fl.reduce((s,f)=>s+(f.totalHT||0),0);
     const payes=fl.filter(f=>f.statut==='Payé').reduce((s,f)=>s+(f.totalHT||0),0);
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}@page{size:A4 landscape;margin:8mm;}';
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}';
     const lignes=fl.map(f=>'<tr><td>'+f.numero+'</td><td>'+this.fmtD(f.date)+'</td><td>'+(this.gf(f.fournisseurId)?.nom||'—')+'</td><td>'+(f.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(f.totalHT)+' MRU</td><td style="text-align:center;" class="'+(f.statut==='Payé'?'paye':'impaye')+'">'+(f.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Fournisseurs'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
@@ -4729,8 +4727,8 @@ class SonebApp extends React.Component {
     const totalHT=fl.reduce((s,v)=>s+(v.totalHT||0),0);
     const payes=fl.filter(v=>v.statut==='Payé').reduce((s,v)=>s+(v.totalHT||0),0);
     const impayes=totalHT-payes;
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 8px;border:1px solid #e2e8f0;white-space:nowrap;}th{white-space:nowrap;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}@page{size:A4 landscape;margin:8mm;}';
-    const lignes=fl.map(v=>'<tr><td>'+v.numero+'</td><td>'+(v.poNum||'—')+'</td><td>'+this.fmtD(v.date)+'</td><td style="white-space:nowrap">'+(this.gc(v.clientId)?.nom||'—')+'</td><td style="white-space:nowrap">'+(v.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(v.totalHT)+' MRU</td><td style="text-align:center;" class="'+(v.statut==='Payé'?'paye':'impaye')+'">'+(v.statut||'Impayé')+'</td></tr>').join('');
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#1e3a5f;color:white;padding:8px 12px;font-size:13px;font-weight:700;border:1px solid #2d5080;}th.r,td.r{text-align:right;}td{padding:7px 12px;border:1px solid #e2e8f0;}.totrow td{font-weight:800;background:#f0f9ff;border-top:2px solid #1e3a5f;}.paye{color:#059669;font-weight:700;}.impaye{color:#dc2626;font-weight:700;}@media print{body{margin-bottom:24px;}}';
+    const lignes=fl.map(v=>'<tr><td>'+v.numero+'</td><td>'+(v.poNum||'—')+'</td><td>'+this.fmtD(v.date)+'</td><td>'+(this.gc(v.clientId)?.nom||'—')+'</td><td>'+(v.objet||'')+'</td><td class="r" style="font-weight:700;">'+this.fmt(v.totalHT)+' MRU</td><td style="text-align:center;" class="'+(v.statut==='Payé'?'paye':'impaye')+'">'+(v.statut||'Impayé')+'</td></tr>').join('');
     const html='<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Factures Clients'+(mois?' – '+this.moisLabel(mois):'')+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
       +'<div style="padding:14px 22px;">'
@@ -5097,8 +5095,8 @@ class SonebApp extends React.Component {
     const totalD=rows.reduce((s,r)=>s+(r.debit||0),0);
     const totalC=rows.reduce((s,r)=>s+(r.credit||0),0);
     const periode=(opts.from||opts.to)?(((opts.from?'Du '+this.fmtD(opts.from):''))+(opts.to?' au '+this.fmtD(opts.to):'')):'Toutes périodes';
-    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;white-space:nowrap;}td{padding:6px 6px !important;}th{padding:7px 6px !important;}@page{size:A4 landscape;margin:7mm;}td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:7px;padding:5px 10px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:0;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
-    const rowsHtml=rows.map(r=>'<tr><td>'+this.fmtD(r.date)+'</td><td>'+r.type+'</td><td style="white-space:nowrap">'+(r.ref||'—')+'</td><td style="white-space:nowrap">'+(r.note||'')+'</td><td class="r" style="white-space:nowrap;color:'+(r.debit?'#dc2626':'#999')+';">'+(r.debit?this.fmt(r.debit):'')+'</td><td class="r" style="color:'+(r.credit?'#059669':'#999')+';">'+(r.credit?this.fmt(r.credit):'')+'</td><td class="r" style="font-weight:bold;color:'+(r.solde>0?'#dc2626':'#059669')+';">'+this.fmt(r.solde)+'</td></tr>').join('');
+    const css='*{box-sizing:border-box;margin:0;padding:0;}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;font-size:13px;color:#1e293b;margin-bottom:24px;}table{width:100%;border-collapse:collapse;margin:12px 0;}th{background:#f8fafc;padding:8px;font-size:13px;font-weight:700;border:1px solid #cbd5e1;text-align:left;}th.r,td.r{text-align:right;}td{padding:7px 8px;border:1px solid #e2e8f0;}.tf td{font-weight:bold;background:#f8fafc;}.recap{display:flex;gap:16px;margin:14px 0;}.rcrd{flex:1;border:1px solid #e2e8f0;border-radius:7px;padding:5px 10px;border-top:3px solid #bbb;}.rcrd-d{border-top-color:#dc2626;}.rcrd-c{border-top-color:#059669;}.rcrd-s{border-top-color:#0284c7;}.rcrd-lbl{font-size:13px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}.rcrd-val{font-size:20px;font-weight:800;}.rcrd-sub{font-size:13px;color:#94a3b8;margin-top:0;}@media print{body{margin-bottom:24px;}.recap{display:flex;}}';
+    const rowsHtml=rows.map(r=>'<tr><td>'+this.fmtD(r.date)+'</td><td>'+r.type+'</td><td>'+(r.ref||'—')+'</td><td>'+(r.note||'')+'</td><td class="r" style="color:'+(r.debit?'#dc2626':'#999')+';">'+(r.debit?this.fmt(r.debit):'')+'</td><td class="r" style="color:'+(r.credit?'#059669':'#999')+';">'+(r.credit?this.fmt(r.credit):'')+'</td><td class="r" style="font-weight:bold;color:'+(r.solde>0?'#dc2626':'#059669')+';">'+this.fmt(r.solde)+'</td></tr>').join('');
     return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Relevé – '+entity.nom+'</title><style>'+css+'</style></head><body>'
       +this.sonebHdr()
       +'<div style="padding:14px 22px;">'
