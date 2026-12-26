@@ -584,6 +584,11 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .dr-mags legend{font-weight:700;font-size:13.5px;color:var(--ink);padding:0 4px;}
 .dr-mag-l{display:flex;flex-wrap:wrap;gap:6px 16px;padding-left:22px;}
 .badge-mag{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;background:var(--primary-tint);color:var(--primary);font-weight:700;font-size:13px;}
+.regl-selbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px;padding:10px 14px;border:1px solid #fecaca;background:#fff5f5;border-radius:10px;font-size:13px;}
+.regl-tout{display:inline-flex;align-items:center;gap:7px;font-weight:650;cursor:pointer;}
+.regl-tout input{width:17px;height:17px;}
+.btn-secondary.tone-danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--line));}
+.btn-secondary.tone-danger:hover{background:var(--danger-soft);border-color:var(--danger);}
 
 </style>
 </head>
@@ -1962,6 +1967,103 @@ class SonebApp extends React.Component {
     (this.state.clients || []).forEach(c => (this.creancesClient(c, '9999-12-31').toutes || []).forEach(l => { if (l.id) M[l.id] = { regle: l.regle, reste: l.reste }; }));
     return M;
   }
+  // ── Règlements clients : modification et suppression (statut des factures recalculé) ──
+  statutsReglements(regls, ventes, refs) {
+    let V = ventes;
+    refs.filter(Boolean).forEach(f => {
+      if (f.factureId) {
+        const fac = V.find(v => v.id === f.factureId); if (!fac) return;
+        const paid = regls.filter(r => r.factureId === f.factureId).reduce((t, r) => t + (parseFloat(r.montant) || 0), 0);
+        V = V.map(v => v.id === f.factureId ? { ...v, statut: paid >= (v.totalHT || 0) - 0.004 && paid > 0 ? 'Payé' : paid > 0 ? 'Partiel' : 'Impayé' } : v);
+      } else if (f.moisRegle && f.clientId) {
+        const mf = V.filter(v => v.clientId === f.clientId && v.date && v.date.slice(0, 7) === f.moisRegle), mi = new Set(mf.map(v => v.id));
+        const tot = mf.reduce((t, v) => t + (v.totalHT || 0), 0);
+        const paye = regls.filter(r => r.clientId === f.clientId && (r.moisRegle ? r.moisRegle === f.moisRegle : r.factureId ? mi.has(r.factureId) : !!(r.date && r.date.slice(0, 7) === f.moisRegle))).reduce((t, r) => t + (parseFloat(r.montant) || 0), 0);
+        const st = paye >= tot - 0.004 && paye > 0 ? 'Payé' : paye > 0 ? 'Partiel' : 'Impayé';
+        V = V.map(v => mi.has(v.id) ? { ...v, statut: st } : v);
+      }
+    });
+    return V;
+  }
+  saveReglCli() {
+    const { form, editId } = this.state, regs = this.state.reglementsClients || [], ventes = this.state.ventes || [];
+    if (!form.clientId || !form.montant) return this.flash('error', 'Client et montant requis');
+    const ancien = editId ? regs.find(r => r.id === editId) : null;
+    const rec = { ...form, id: ancien ? ancien.id : this.uid(), montant: parseFloat(form.montant) || 0 };
+    const L = ancien ? regs.map(r => r.id === ancien.id ? rec : r) : [...regs, rec];
+    this.save({ reglementsClients: L, ventes: this.statutsReglements(L, ventes, [ancien, rec]) });
+    this.closeFrm();
+    this.flash('success', ancien ? 'Règlement modifié' : 'Règlement enregistré');
+  }
+  supprimerReglementsCli(ids) {
+    const regs = this.state.reglementsClients || [], S = new Set(ids), D = regs.filter(r => S.has(r.id));
+    if (!D.length) return this.flash('error', 'Cochez au moins un règlement');
+    const tot = D.reduce((t, r) => t + (parseFloat(r.montant) || 0), 0);
+    const det = D.length === 1 ? '\n\n' + this.fmtD(D[0].date) + ' · ' + ((this.gc(D[0].clientId) || {}).nom || '—') + ' · ' + this.fmt(D[0].montant) + ' MRU' + (D[0].mode ? ' · ' + D[0].mode : '') + (D[0].reference ? ' · ' + D[0].reference : '') : '\n\nTotal : ' + this.fmt(tot) + ' MRU';
+    if (!confirm('Supprimer ' + (D.length === 1 ? 'ce règlement' : 'ces ' + D.length + ' règlements') + ' ?' + det + '\n\nLe solde des clients concernés augmentera d\'autant.')) return;
+    const L = regs.filter(r => !S.has(r.id));
+    this.save({ reglementsClients: L, ventes: this.statutsReglements(L, this.state.ventes || [], D) });
+    this.setState({ reglSel: [], reglSelMode: false });
+    this.flash('success', D.length === 1 ? 'Règlement supprimé' : D.length + ' règlements supprimés (' + this.fmt(tot) + ' MRU)');
+  }
+  rReglCli() {
+    const h=React.createElement; const {reglementsClients,ventes,search,reglCliMonth}=this.state;
+    // Mois disponibles = union des dates de factures ET de règlements
+    const months=[...new Set([...ventes.map(v=>v.date&&v.date.slice(0,7)),...reglementsClients.map(r=>r.date&&r.date.slice(0,7))].filter(Boolean))].sort();
+    const bySearch=r=>!search||[this.gc(r.clientId)?.nom,r.reference,r.mode].some(v=>v?.toLowerCase().includes(search.toLowerCase()));
+    const fl=(reglementsClients||[]).filter(bySearch).filter(r=>!reglCliMonth||(r.date&&r.date.slice(0,7)===reglCliMonth));
+    const totFl=fl.reduce((s,r)=>s+(r.montant||0),0);
+    const C=window.SONEB_CLOUD, ro=!!(C&&C.lectureSeule&&C.lectureSeule()), selMode=!!this.state.reglSelMode;
+    const ids=new Set(fl.map(r=>r.id)), sel=(this.state.reglSel||[]).filter(id=>ids.has(id));
+    const tousCoches=fl.length>0&&sel.length===fl.length, totSel=fl.filter(r=>sel.indexOf(r.id)>=0).reduce((t,r)=>t+(r.montant||0),0);
+    // Montant global (toutes périodes confondues, indépendant du filtre mois/recherche)
+    const totalFacture=ventes.reduce((s,v)=>s+(v.totalHT||0),0);
+    const totalRegle=reglementsClients.reduce((s,r)=>s+(r.montant||0),0);
+    // Chiffres du mois sélectionné, basés sur toutes les factures de ce mois
+    const factureMois=reglCliMonth?ventes.filter(v=>v.date&&v.date.slice(0,7)===reglCliMonth).reduce((s,v)=>s+(v.totalHT||0),0):0;
+    const regleMois=reglCliMonth?reglementsClients.filter(r=>r.date&&r.date.slice(0,7)===reglCliMonth).reduce((s,r)=>s+(r.montant||0),0):0;
+    return h('div',{style:{flex:1,overflow:'auto'}},
+      this.pgHdr('Règlements Clients','Suivi des encaissements par mois',[this.btn('+ Enregistrer Règlement',()=>this.openFrm('reglCli',{}),{background:'#0284c7',color:'white'})]),
+      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
+        // Bandeau montant global — toujours visible, indépendant du filtre
+        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
+          this.sCard('Montant Global Facturé',this.fmt(totalFacture)+' MRU','Toutes les factures, tous clients confondus','#0284c7'),
+          this.sCard('Montant Global Réglé',this.fmt(totalRegle)+' MRU','Tous règlements, tous clients confondus','#059669'),
+          this.sCard('Solde Global Dû',this.fmt(totalFacture-totalRegle)+' MRU','Créances restant à encaisser','#dc2626')
+        ),
+        h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',background:'white',border:'1px solid #e2e8f0',borderRadius:10,padding:'12px 16px'}},
+          h('input',{placeholder:'🔍 Rechercher...',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid #cbd5e1',fontSize:13,width:250}}),
+          h('select',{value:reglCliMonth||'',onChange:e=>this.setState({reglCliMonth:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid #cbd5e1',fontSize:13,background:'white'}},
+            h('option',{value:''},'Tous les mois'),
+            ...months.map(m=>h('option',{key:m,value:m},this.moisLabel(m)))
+          ),
+          reglCliMonth&&this.btn('✕ Effacer',()=>this.setState({reglCliMonth:''}),{background:'#f1f5f9',color:'#64748b',padding:'7px 12px',fontSize:12}),
+          !ro&&fl.length>0&&this.btn(selMode?'Annuler la sélection':'Sélectionner',()=>this.setState({reglSelMode:!selMode,reglSel:[]}),{background:selMode?'#f1f5f9':'white',color:'#0f172a',border:'1px solid #cbd5e1',padding:'7px 12px',fontSize:13}),
+          h('div',{style:{background:'#d1fae5',padding:'8px 16px',borderRadius:6,fontSize:13,fontWeight:700,color:'#059669',marginLeft:'auto'}},(reglCliMonth?fl.length+' règlement(s) – ':'')+'Total : '+this.fmt(totFl)+' MRU')
+        ),
+        reglCliMonth&&h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
+          h('div',{style:{background:'white',borderRadius:8,padding:'12px 16px',border:'1px solid #e2e8f0',borderTop:'3px solid #0284c7'}},h('div',{style:{fontSize:11,fontWeight:700,color:'#64748b',textTransform:'uppercase',marginBottom:4}},'Facturé en '+this.moisLabel(reglCliMonth)),h('div',{style:{fontSize:16,fontWeight:700,color:'#0284c7'}},this.fmt(factureMois)+' MRU')),
+          h('div',{style:{background:'white',borderRadius:8,padding:'12px 16px',border:'1px solid #e2e8f0',borderTop:'3px solid #059669'}},h('div',{style:{fontSize:11,fontWeight:700,color:'#64748b',textTransform:'uppercase',marginBottom:4}},'Réglé en '+this.moisLabel(reglCliMonth)),h('div',{style:{fontSize:16,fontWeight:700,color:'#059669'}},this.fmt(regleMois)+' MRU')),
+          h('div',{style:{background:'white',borderRadius:8,padding:'12px 16px',border:'1px solid #e2e8f0',borderTop:'3px solid #dc2626'}},h('div',{style:{fontSize:11,fontWeight:700,color:'#64748b',textTransform:'uppercase',marginBottom:4}},'Écart du mois'),h('div',{style:{fontSize:16,fontWeight:700,color:'#dc2626'}},this.fmt(factureMois-regleMois)+' MRU'))
+        ),
+        selMode&&h('div',{className:'regl-selbar',role:'region','aria-label':'Sélection'},
+          h('label',{className:'regl-tout'},h('input',{type:'checkbox',checked:tousCoches,onChange:()=>this.setState({reglSel:tousCoches?[]:fl.map(r=>r.id)})}),tousCoches?'Tout décocher':'Tout cocher ('+fl.length+')'),
+          h('span',null,h('b',null,sel.length),' règlement(s) sélectionné(s)'+(sel.length?' · '+this.fmt(totSel)+' MRU':'')),
+          this.btn('Supprimer la sélection ('+sel.length+')',()=>this.supprimerReglementsCli(sel),{background:'var(--danger)',color:'white',marginLeft:'auto',padding:'7px 14px',fontSize:13,fontWeight:700,opacity:sel.length?1:.5})),
+        this.tbl([
+          ...(selMode?[{l:'',fn:r=>h('input',{type:'checkbox','aria-label':'Sélectionner ce règlement',checked:sel.indexOf(r.id)>=0,onChange:()=>this.setState({reglSel:sel.indexOf(r.id)>=0?sel.filter(x=>x!==r.id):[...sel,r.id]}),style:{width:17,height:17}})}]:[]),
+          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Client',fn:r=>this.gc(r.clientId)?.nom||'—'},
+          {l:'Montant MRU',r:true,fn:r=>h('span',{style:{fontWeight:700,color:'#059669'}},this.fmt(r.montant))},
+          {l:'Mode',k:'mode'},{l:'Référence',k:'reference'},
+          {l:'Facture imputée',fn:r=>r.factureId?this.state.ventes.find(v=>v.id===r.factureId)?.numero||'—':'Toutes'},
+          {l:'',fn:r=>ro?null:h('div',{style:{display:'flex',gap:6,justifyContent:'flex-end'}},
+            this.btn('Modifier',()=>this.openFrm('reglCli',{...r}),{background:'var(--primary-soft)',color:'var(--primary)',padding:'5px 12px',fontSize:13,fontWeight:650}),
+            this.btn('Supprimer',()=>this.supprimerReglementsCli([r.id]),{background:'var(--danger-soft)',color:'var(--danger)',padding:'5px 12px',fontSize:13,fontWeight:700}))}
+        ],fl,reglCliMonth?'Aucun règlement pour '+this.moisLabel(reglCliMonth)+'.':'Aucun règlement client.')
+      )
+    );
+  }
+
   rFactures() {
     const h = React.createElement, s = this.state, ventes = s.ventes || [], search = s.search || '', mois = s.facturesMonth || '', onglet = s.factOnglet || 'toutes';
     const selC = this.selClients('fc');
@@ -3145,6 +3247,7 @@ class SonebApp extends React.Component {
     else if (/--danger\)/.test(bg)) cls = 'btn-danger';
     else if (/--success/.test(fg)) cls = 'btn-secondary tone-success';
     else if (/--primary/.test(fg)) cls = 'btn-secondary tone-primary';
+    else if (/--danger/.test(fg)) cls = 'btn-secondary tone-danger';
     const small = (sty.fontSize && sty.fontSize <= 12) || /^[3-5]px/.test(String(sty.padding || ''));
     const { background, color, padding, fontSize, borderRadius, border, fontWeight, lineHeight, letterSpacing, transition, ...rest } = sty;
     return h('button', { type: 'button', className: 'btn ' + cls + (small ? ' btn-sm' : ''), onClick, style: rest },
@@ -4249,53 +4352,6 @@ class SonebApp extends React.Component {
     );
   }
 
-  rReglCli() {
-    const h=React.createElement; const {reglementsClients,ventes,search,reglCliMonth}=this.state;
-    // Mois disponibles = union des dates de factures ET de règlements
-    const months=[...new Set([...ventes.map(v=>v.date&&v.date.slice(0,7)),...reglementsClients.map(r=>r.date&&r.date.slice(0,7))].filter(Boolean))].sort();
-    const bySearch=r=>!search||[this.gc(r.clientId)?.nom,r.reference,r.mode].some(v=>v?.toLowerCase().includes(search.toLowerCase()));
-    const fl=reglementsClients.filter(bySearch).filter(r=>!reglCliMonth||(r.date&&r.date.slice(0,7)===reglCliMonth));
-    const totFl=fl.reduce((s,r)=>s+(r.montant||0),0);
-    // Montant global (toutes périodes confondues, indépendant du filtre mois/recherche)
-    const totalFacture=ventes.reduce((s,v)=>s+(v.totalHT||0),0);
-    const totalRegle=reglementsClients.reduce((s,r)=>s+(r.montant||0),0);
-    // Chiffres du mois sélectionné, basés sur toutes les factures de ce mois
-    const factureMois=reglCliMonth?ventes.filter(v=>v.date&&v.date.slice(0,7)===reglCliMonth).reduce((s,v)=>s+(v.totalHT||0),0):0;
-    const regleMois=reglCliMonth?reglementsClients.filter(r=>r.date&&r.date.slice(0,7)===reglCliMonth).reduce((s,r)=>s+(r.montant||0),0):0;
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Règlements Clients','Suivi des encaissements par mois',[this.btn('+ Enregistrer Règlement',()=>this.openFrm('reglCli',{}),{background:'var(--primary)',color:'white'})]),
-      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
-        // Bandeau montant global — toujours visible, indépendant du filtre
-        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
-          this.sCard('Montant Global Facturé',this.fmt(totalFacture)+' MRU','Toutes les factures, tous clients confondus','var(--primary)'),
-          this.sCard('Montant Global Réglé',this.fmt(totalRegle)+' MRU','Tous règlements, tous clients confondus','var(--success)'),
-          this.sCard('Solde Global Dû',this.fmt(totalFacture-totalRegle)+' MRU','Créances restant à encaisser','var(--danger)')
-        ),
-        h('div',{style:{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',background:'var(--surface)',border:'1px solid var(--line)',borderRadius:10,padding:'12px 16px'}},
-          h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,width:250}}),
-          h('select',{value:reglCliMonth||'',onChange:e=>this.setState({reglCliMonth:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,background:'var(--surface)'}},
-            h('option',{value:''},'Tous les mois'),
-            ...months.map(m=>h('option',{key:m,value:m},this.moisLabel(m)))
-          ),
-          reglCliMonth&&this.btn('✕ Effacer',()=>this.setState({reglCliMonth:''}),{background:'var(--surface-3)',color:'var(--muted)',padding:'7px 12px',fontSize:13}),
-          h('div',{style:{background:'var(--success-soft)',padding:'8px 16px',borderRadius:6,fontSize:13,fontWeight:700,color:'var(--success)',marginLeft:'auto'}},(reglCliMonth?fl.length+' règlement(s) – ':'')+'Total : '+this.fmt(totFl)+' MRU')
-        ),
-        reglCliMonth&&h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Facturé en '+this.moisLabel(reglCliMonth)),h('div',{style:{fontSize:16,fontWeight:700,color:'var(--primary)'}},this.fmt(factureMois)+' MRU')),
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Réglé en '+this.moisLabel(reglCliMonth)),h('div',{style:{fontSize:16,fontWeight:700,color:'var(--success)'}},this.fmt(regleMois)+' MRU')),
-          h('div',{style:{background:'var(--surface)',borderRadius:8,padding:'12px 16px',border:'1px solid var(--line)'}},h('div',{style:{fontSize:13,fontWeight:700,color:'var(--muted)',marginBottom:4}},'Écart du mois'),h('div',{style:{fontSize:16,fontWeight:700,color:'var(--danger)'}},this.fmt(factureMois-regleMois)+' MRU'))
-        ),
-        this.tbl([
-          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Client',fn:r=>this.gc(r.clientId)?.nom||'—'},
-          {l:'Montant MRU',r:true,fn:r=>h('span',{style:{fontWeight:700,color:'var(--success)'}},this.fmt(r.montant))},
-          {l:'Mode',k:'mode'},{l:'Référence',k:'reference'},
-          {l:'Facture imputée',fn:r=>r.factureId?this.state.ventes.find(v=>v.id===r.factureId)?.numero||'—':'Toutes'},
-          {l:'',fn:r=>this.btn('🗑',()=>{if(confirm('Supprimer ?')){this.save({reglementsClients:this.state.reglementsClients.filter(x=>x.id!==r.id)});this.flash('success','Supprimé');}},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})}
-        ],fl,reglCliMonth?'Aucun règlement pour '+this.moisLabel(reglCliMonth)+'.':'Aucun règlement client.')
-      )
-    );
-  }
-
   rReleveCli() {
     const h=React.createElement;
     const {clients,ventes,reglementsClients,avoirsClients,selClientId,releveCliFrom,releveCliTo}=this.state;
@@ -4817,35 +4873,6 @@ class SonebApp extends React.Component {
     if(manque.length && !confirm('⚠Stock insuffisant pour :\n'+manque.map(l=>(this.gp(l.produitId)?.designation||l.produitId)+' (dispo: '+this.stockQte(l.produitId)+', demandé: '+l.qte+')').join('\n')+'\n\nContinuer quand même ?')) return;
     this.save({bonsLivraison:editId?bonsLivraison.map(b=>b.id===editId?{...rec,id:editId}:b):[...bonsLivraison,{...rec,id:this.uid(),statut:'En cours'}],...(editId?{}:{numBL:numBL+1})});
     this.closeFrm(); this.flash('success','Bon de livraison enregistré (stock débité à la confirmation )');
-  }
-  saveReglCli(){
-    const {form,reglementsClients,ventes}=this.state;
-    if(!form.clientId||!form.montant) return this.flash('error','Client et montant requis');
-    const rec={...form,id:this.uid(),montant:parseFloat(form.montant)||0};
-    let upd=ventes;
-    if(form.factureId){
-      const fac=ventes.find(v=>v.id===form.factureId);
-      if(fac){
-        const paid=[...reglementsClients,rec].filter(r=>r.factureId===form.factureId).reduce((s,r)=>s+r.montant,0);
-        upd=ventes.map(v=>v.id===form.factureId?{...v,statut:paid>=fac.totalHT?'Payé':paid>0?'Partiel':'Impayé'}:v);
-      }
-    } else if(form.moisRegle){
-      const moisFactures=ventes.filter(v=>v.clientId===form.clientId&&v.date&&v.date.slice(0,7)===form.moisRegle);
-      const moisIds=new Set(moisFactures.map(v=>v.id));
-      const totalFacture=moisFactures.reduce((s,v)=>s+(v.totalHT||0),0);
-      const dejaRegle=reglementsClients.filter(r=>{
-        if(r.clientId!==form.clientId) return false;
-        if(r.moisRegle) return r.moisRegle===form.moisRegle;
-        if(r.factureId) return moisIds.has(r.factureId);
-        return !!(r.date && r.date.slice(0,7)===form.moisRegle);
-      }).reduce((s,r)=>s+(r.montant||0),0);
-      const totalPaye=dejaRegle+rec.montant;
-      const newStatut=totalPaye>=totalFacture?'Payé':totalPaye>0?'Partiel':'Impayé';
-      upd=ventes.map(v=>moisIds.has(v.id)?{...v,statut:newStatut}:v);
-    }
-    this.save({reglementsClients:[...reglementsClients,rec],ventes:upd});
-    this.closeFrm();
-    this.flash('success','Règlement enregistré');
   }
   saveReglFourn(){ const {form,reglementsFournisseurs,facturesFournisseurs}=this.state; if(!form.fournisseurId||!form.montant) return this.flash('error','Fournisseur et montant requis'); const rec={...form,id:this.uid(),montant:parseFloat(form.montant)||0}; let upd=facturesFournisseurs; if(form.factureId){const fac=facturesFournisseurs.find(f=>f.id===form.factureId);if(fac){const paid=[...reglementsFournisseurs,rec].filter(r=>r.factureId===form.factureId).reduce((s,r)=>s+r.montant,0);upd=facturesFournisseurs.map(f=>f.id===form.factureId?{...f,statut:paid>=fac.totalHT?'Payé':paid>0?'Partiel':'Impayé'}:f);}} this.save({reglementsFournisseurs:[...reglementsFournisseurs,rec],facturesFournisseurs:upd}); this.closeFrm(); this.flash('success','Paiement enregistré'); }
   saveFactFourn(){
