@@ -4012,6 +4012,7 @@ class SonebApp extends React.Component {
       + 'table.lg th{background:#000;color:#fff;font-size:13px;font-weight:700;padding:8px 10px;text-align:left;border:1px solid #000;}'
       + 'table.lg td{padding:8px 10px;border:1px solid #000;font-size:13px;vertical-align:middle;}'
       
+      + 'table.lg tbody td{border-top:0;border-bottom:0;}table.lg tbody tr:last-child td{border-bottom:1px solid #000;}'
       + 'table.lg .r{text-align:right;}table.lg .c{text-align:center;}table.lg td.vide{height:30px;}'
       + 'table.lg .nb{white-space:nowrap;font-variant-numeric:tabular-nums;}'
       + '.bas{display:flex;justify-content:space-between;align-items:flex-start;gap:22px;margin-top:12px;page-break-inside:avoid;break-inside:avoid;}'
@@ -4067,7 +4068,7 @@ class SonebApp extends React.Component {
     // bon de commande / bon de réception : quantités seulement, sans prix, avec deux signatures
     if (type === 'bc' || type === 'br') {
       const totQ = L.reduce((t, l) => t + (parseFloat(l.qte) || 0), 0), recep = type === 'br';
-      const lq = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="r nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td><td class="c">' + e(l.unite || ((this.gp && l.produitId && this.gp(l.produitId)) || {}).unite || '') + '</td></tr>').join('');
+      const lq = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="c nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td><td class="c">' + e(l.unite || ((this.gp && l.produitId && this.gp(l.produitId)) || {}).unite || '') + '</td></tr>').join('');
       const vq = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td><td></td></tr>').join('');
       const sig = t => this.docSig(t);
       return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + titre + ' ' + e(doc.numero) + '</title><style>' + this.docCss()
@@ -4078,14 +4079,14 @@ class SonebApp extends React.Component {
         + '<div class="pg"><div class="top">' + this.docPartie('Fournisseur', tiers)
         + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc(titre, { ...doc, poNum: '' }, haut) + '</div></div>'
         + infos
-        + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:150px;">' + (recep ? 'Quantité reçue' : 'Quantité commandée') + '</th><th class="c" style="width:90px;">Unité</th></tr></thead>'
+        + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="c" style="width:150px;">' + (recep ? 'Quantité reçue' : 'Quantité commandée') + '</th><th class="c" style="width:90px;">Unité</th></tr></thead>'
         + '<tbody>' + lq + vq + '</tbody></table>'
         + '<div class="bas"><div class="som">' + (recep ? 'Arrêté le présent bon de réception aux quantités ci-dessus.' : 'Arrêté le présent bon de commande aux quantités ci-dessus.') + '</div></div>'
         + '<div class="sgs">' + sig('Fournisseur') + sig('SONEB') + '</div>'
         + '</div>' + this.sonebFtr() + '</body></html>';
     }
     const lignes = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td>'
-      + '<td class="r nb">' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</td><td class="r nb">' + this.fmt(l.pu) + '</td><td class="r nb"><strong>' + this.fmt(l.pt) + '</strong></td></tr>').join('');
+      + '<td class="c nb">' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</td><td class="r nb">' + this.fmt(l.pu) + '</td><td class="r nb"><strong>' + this.fmt(l.pt) + '</strong></td></tr>').join('');
     const vides = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td><td></td><td></td></tr>').join('');
     const quoi = type === 'facture' || type === 'ff' ? 'la présente facture' : type === 'devis' ? 'le présent devis' : type === 'avoir' ? 'le présent avoir' : type === 'br' ? 'la présente réception à la valeur' : 'la présente commande';
     return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + titre + ' ' + e(doc.numero) + '</title><style>' + this.docCss() + '</style></head><body>'
@@ -4094,7 +4095,7 @@ class SonebApp extends React.Component {
       + '<div class="top">' + this.docPartie(achat ? 'Fournisseur' : 'Client', tiers)
       + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc(titre, achat ? { ...doc, poNum: '' } : doc, haut) + '</div></div>'
       + infos
-      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:80px;">Qté</th><th class="r" style="width:108px;">P.U MRU</th><th class="r" style="width:124px;">P.T MRU</th></tr></thead>'
+      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="c" style="width:80px;">Qté</th><th class="r" style="width:108px;">P.U MRU</th><th class="r" style="width:124px;">P.T MRU</th></tr></thead>'
       + '<tbody>' + lignes + vides + '</tbody></table>'
       + '<div class="bas"><div class="som">Arrêté' + (type === 'facture' || type === 'ff' || type === 'bc' ? 'e' : '') + ' ' + quoi + ' à la somme de :<br><strong>' + this.lettres(doc.totalHT || 0) + '</strong></div>'
       + '<div class="tot"><div class="l g"><span>TOTAL HT</span><span>' + this.fmt(doc.totalHT) + ' MRU</span></div></div></div>'
@@ -4106,7 +4107,7 @@ class SonebApp extends React.Component {
     const totQ = L.reduce((s, l) => s + (parseFloat(l.qte) || 0), 0);
     const mags = this.magasins ? this.magasins() : [];
     const infos = this.docInfos([['Objet', doc.objet], mags.length > 1 && ['Magasin de sortie', this.magNom(doc.magasinId)]]);
-    const lignes = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="r nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td></tr>').join('');
+    const lignes = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="c nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td></tr>').join('');
     const vides = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td></tr>').join('');
     return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>BON LIVRAISON N° ' + e(doc.numero) + '</title><style>' + this.docCss() + this.docSigCss() + '</style></head><body>'
       + this.sonebHdr()
@@ -4114,7 +4115,7 @@ class SonebApp extends React.Component {
       + '<div class="top">' + this.docPartie('Client', c)
       + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc('BON LIVRAISON', { ...doc, poNum: this.poDuBL(doc) }) + '</div></div>'
       + infos
-      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:150px;">Quantité livrée</th></tr></thead>'
+      + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="c" style="width:150px;">Quantité livrée</th></tr></thead>'
       + '<tbody>' + lignes + vides + '</tbody></table>'
       + '<div class="bas"><div class="som">Arrêtée la livraison à la quantité ci-dessus.</div></div>'
       + '<div class="sgs">' + this.docSig('Client') + this.docSig('SONEB') + '</div>'
