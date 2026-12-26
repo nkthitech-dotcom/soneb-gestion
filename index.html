@@ -4030,7 +4030,7 @@ class SonebApp extends React.Component {
       + '.sg-z{height:160px;display:flex;align-items:center;justify-content:center;padding:6px;}.sg-z>div{width:auto !important;max-width:100%;}.sg-z img{max-height:148px;max-width:100%;width:auto !important;height:auto;}'
       + '.sg-l{border-top:1px solid #000;padding:5px 12px;font-size:13px;}';
   }
-  docSig(t) { return '<div class="sg"><div class="sg-t">' + t + '</div><div class="sg-z">' + (t === 'SONEB' ? this.cachetBloc() : '') + '</div><div class="sg-l">Nom, date et signature</div></div>'; }
+  docSig(t) { return '<div class="sg"><div class="sg-t">' + t + '</div><div class="sg-z">' + (t === 'SONEB' ? this.cachetBloc() : '') + '</div></div>'; }
   docEsc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   docPartie(lib, c) {
     const e = v => this.docEsc(v), lieu = [c.adresse, c.ville].filter(x => String(x || '').trim()).join(', ');
@@ -4069,7 +4069,7 @@ class SonebApp extends React.Component {
       const totQ = L.reduce((t, l) => t + (parseFloat(l.qte) || 0), 0), recep = type === 'br';
       const lq = L.map(l => '<tr><td class="c nb">' + this.fmtD(doc.date) + '</td><td>' + e(l.designation || '') + '</td><td class="r nb"><strong>' + (parseFloat(l.qte) || 0).toLocaleString('fr-FR') + '</strong></td><td class="c">' + e(l.unite || ((this.gp && l.produitId && this.gp(l.produitId)) || {}).unite || '') + '</td></tr>').join('');
       const vq = Array(Math.max(0, 4 - L.length)).fill('<tr><td class="vide"></td><td></td><td></td><td></td></tr>').join('');
-      const sig = t => '<div class="sg"><div class="sg-t">' + t + '</div><div class="sg-z">' + (t === 'SONEB' ? this.cachetBloc() : '') + '</div><div class="sg-l">Nom, date et signature</div></div>';
+      const sig = t => this.docSig(t);
       return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + titre + ' ' + e(doc.numero) + '</title><style>' + this.docCss()
         + '.sgs{display:flex;justify-content:space-between;gap:28px;margin-top:22px;page-break-inside:avoid;break-inside:avoid;}'
         + '.sg{flex:1;border:1px solid #000;border-radius:6px;overflow:hidden;}.sg-t{background:#000;color:#fff;font-weight:700;font-size:14px;padding:6px 12px;}'
@@ -4080,8 +4080,7 @@ class SonebApp extends React.Component {
         + infos
         + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:150px;">' + (recep ? 'Quantité reçue' : 'Quantité commandée') + '</th><th class="c" style="width:90px;">Unité</th></tr></thead>'
         + '<tbody>' + lq + vq + '</tbody></table>'
-        + '<div class="bas"><div class="som">' + (recep ? 'Arrêté le présent bon de réception aux quantités ci-dessus.' : 'Arrêté le présent bon de commande aux quantités ci-dessus.') + '</div>'
-        + '<div class="tot"><div class="l g"><span>TOTAL QUANTITÉ</span><span>' + totQ.toLocaleString('fr-FR') + '</span></div></div></div>'
+        + '<div class="bas"><div class="som">' + (recep ? 'Arrêté le présent bon de réception aux quantités ci-dessus.' : 'Arrêté le présent bon de commande aux quantités ci-dessus.') + '</div></div>'
         + '<div class="sgs">' + sig('Fournisseur') + sig('SONEB') + '</div>'
         + '</div>' + this.sonebFtr() + '</body></html>';
     }
@@ -4117,8 +4116,7 @@ class SonebApp extends React.Component {
       + infos
       + '<table class="lg"><thead><tr><th class="c" style="width:96px;">DATE</th><th>Désignation</th><th class="r" style="width:150px;">Quantité livrée</th></tr></thead>'
       + '<tbody>' + lignes + vides + '</tbody></table>'
-      + '<div class="bas"><div class="som">Arrêtée la livraison à la quantité ci-dessus.</div>'
-      + '<div class="tot"><div class="l g"><span>TOTAL QUANTITÉ</span><span>' + totQ.toLocaleString('fr-FR') + '</span></div></div></div>'
+      + '<div class="bas"><div class="som">Arrêtée la livraison à la quantité ci-dessus.</div></div>'
       + '<div class="sgs">' + this.docSig('Client') + this.docSig('SONEB') + '</div>'
       + '</div>' + this.sonebFtr() + '</body></html>';
   }
