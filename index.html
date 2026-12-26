@@ -2064,6 +2064,66 @@ class SonebApp extends React.Component {
     );
   }
 
+  // ── Règlements fournisseurs : modification, suppression, sélection multiple ──
+  statutsReglFourn(regls, ffs, refs) {
+    let F = ffs;
+    refs.filter(r => r && r.factureId).forEach(r => {
+      const fac = F.find(f => f.id === r.factureId); if (!fac) return;
+      const paid = regls.filter(x => x.factureId === r.factureId).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+      F = F.map(f => f.id === r.factureId ? { ...f, statut: paid > 0 && paid >= (f.totalHT || 0) - 0.004 ? 'Payé' : paid > 0 ? 'Partiel' : 'Impayé' } : f);
+    });
+    return F;
+  }
+  saveReglFourn() {
+    const { form, editId } = this.state, regs = this.state.reglementsFournisseurs || [], ffs = this.state.facturesFournisseurs || [];
+    if (!form.fournisseurId || !form.montant) return this.flash('error', 'Fournisseur et montant requis');
+    const ancien = editId ? regs.find(r => r.id === editId) : null;
+    const rec = { ...form, id: ancien ? ancien.id : this.uid(), montant: parseFloat(form.montant) || 0 };
+    const L = ancien ? regs.map(r => r.id === ancien.id ? rec : r) : [...regs, rec];
+    this.save({ reglementsFournisseurs: L, facturesFournisseurs: this.statutsReglFourn(L, ffs, [ancien, rec]) });
+    this.closeFrm();
+    this.flash('success', ancien ? 'Paiement modifié' : 'Paiement enregistré');
+  }
+  supprimerReglementsFourn(ids) {
+    const regs = this.state.reglementsFournisseurs || [], S = new Set(ids), D = regs.filter(r => S.has(r.id));
+    if (!D.length) return this.flash('error', 'Cochez au moins un paiement');
+    const tot = D.reduce((t, r) => t + (parseFloat(r.montant) || 0), 0);
+    const det = D.length === 1 ? '\n\n' + this.fmtD(D[0].date) + ' · ' + ((this.gf(D[0].fournisseurId) || {}).nom || '—') + ' · ' + this.fmt(D[0].montant) + ' MRU' + (D[0].mode ? ' · ' + D[0].mode : '') + (D[0].reference ? ' · ' + D[0].reference : '') : '\n\nTotal : ' + this.fmt(tot) + ' MRU';
+    if (!confirm('Supprimer ' + (D.length === 1 ? 'ce paiement fournisseur' : 'ces ' + D.length + ' paiements fournisseurs') + ' ?' + det + '\n\nLa dette envers les fournisseurs concernés augmentera d\'autant.')) return;
+    const L = regs.filter(r => !S.has(r.id));
+    this.save({ reglementsFournisseurs: L, facturesFournisseurs: this.statutsReglFourn(L, this.state.facturesFournisseurs || [], D) });
+    this.setState({ reglFSel: [], reglFSelMode: false });
+    this.flash('success', D.length === 1 ? 'Paiement supprimé' : D.length + ' paiements supprimés (' + this.fmt(tot) + ' MRU)');
+  }
+  rReglFourn() {
+    const h = React.createElement, { search } = this.state, regs = this.state.reglementsFournisseurs || [];
+    const fl = regs.filter(r => !search || [(this.gf(r.fournisseurId) || {}).nom, r.reference, r.mode].some(v => String(v || '').toLowerCase().includes(String(search).toLowerCase())));
+    const tot = fl.reduce((t, r) => t + (r.montant || 0), 0);
+    const C = window.SONEB_CLOUD, ro = !!(C && C.lectureSeule && C.lectureSeule()), selMode = !!this.state.reglFSelMode;
+    const ids = new Set(fl.map(r => r.id)), sel = (this.state.reglFSel || []).filter(id => ids.has(id));
+    const tous = fl.length > 0 && sel.length === fl.length, totSel = fl.filter(r => sel.indexOf(r.id) >= 0).reduce((t, r) => t + (r.montant || 0), 0);
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Règlements Fournisseurs', 'Suivi des paiements fournisseurs', [this.btn('+ Enregistrer Paiement', () => this.openFrm('reglFourn', {}), { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 12 } },
+        h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
+          h('input', { placeholder: '🔍 Rechercher...', value: search || '', onChange: e => this.setState({ search: e.target.value }), style: { padding: '9px 14px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13, width: 280 } }),
+          !ro && fl.length > 0 && this.btn(selMode ? 'Annuler la sélection' : 'Sélectionner', () => this.setState({ reglFSelMode: !selMode, reglFSel: [] }), { background: 'var(--surface)' }),
+          h('div', { style: { background: '#fee2e2', padding: '8px 16px', borderRadius: 6, fontSize: 13, fontWeight: 700, color: '#dc2626', marginLeft: 'auto' } }, (search ? fl.length + ' paiement(s) – ' : '') + 'Total payé : ' + this.fmt(tot) + ' MRU')),
+        selMode && h('div', { className: 'regl-selbar', role: 'region', 'aria-label': 'Sélection' },
+          h('label', { className: 'regl-tout' }, h('input', { type: 'checkbox', checked: tous, onChange: () => this.setState({ reglFSel: tous ? [] : fl.map(r => r.id) }) }), tous ? 'Tout décocher' : 'Tout cocher (' + fl.length + ')'),
+          h('span', null, h('b', null, sel.length), ' paiement(s) sélectionné(s)' + (sel.length ? ' · ' + this.fmt(totSel) + ' MRU' : '')),
+          this.btn('Supprimer la sélection (' + sel.length + ')', () => this.supprimerReglementsFourn(sel), { background: 'var(--danger)', color: 'white', marginLeft: 'auto', opacity: sel.length ? 1 : .5 })),
+        this.tbl([
+          ...(selMode ? [{ l: '', fn: r => h('input', { type: 'checkbox', 'aria-label': 'Sélectionner ce paiement', checked: sel.indexOf(r.id) >= 0, onChange: () => this.setState({ reglFSel: sel.indexOf(r.id) >= 0 ? sel.filter(x => x !== r.id) : [...sel, r.id] }), style: { width: 17, height: 17 } }) }] : []),
+          { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Fournisseur', fn: r => (this.gf(r.fournisseurId) || {}).nom || '—' },
+          { l: 'Montant MRU', r: true, fn: r => h('span', { style: { fontWeight: 700, color: '#dc2626' } }, this.fmt(r.montant)) },
+          { l: 'Mode', k: 'mode' }, { l: 'Référence', k: 'reference' },
+          { l: 'Facture imputée', fn: r => r.factureId ? ((this.state.facturesFournisseurs || []).find(f => f.id === r.factureId) || {}).numero || '—' : 'Toutes' },
+          { l: '', fn: r => ro ? null : h('div', { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
+              this.btn('Modifier', () => this.openFrm('reglFourn', { ...r }), { background: 'var(--primary-soft)', color: 'var(--primary)', padding: '5px 12px', fontSize: 13 }),
+              this.btn('Supprimer', () => this.supprimerReglementsFourn([r.id]), { background: 'var(--danger-soft)', color: 'var(--danger)', padding: '5px 12px', fontSize: 13 })) }
+        ], fl, 'Aucun règlement fournisseur.')));
+  }
   rFactures() {
     const h = React.createElement, s = this.state, ventes = s.ventes || [], search = s.search || '', mois = s.facturesMonth || '', onglet = s.factOnglet || 'toutes';
     const selC = this.selClients('fc');
@@ -4444,28 +4504,6 @@ class SonebApp extends React.Component {
     );
   }
 
-  rReglFourn() {
-    const h=React.createElement; const {reglementsFournisseurs,search}=this.state;
-    const fl=reglementsFournisseurs.filter(r=>!search||[this.gf(r.fournisseurId)?.nom,r.reference].some(v=>v?.toLowerCase().includes(search.toLowerCase())));
-    const tot=fl.reduce((s,r)=>s+(r.montant||0),0);
-    return h('div',{style:{flex:1,overflow:'auto'}},
-      this.pgHdr('Règlements Fournisseurs','Suivi des paiements fournisseurs',[this.btn('+ Enregistrer Paiement',()=>this.openFrm('reglFourn',{}),{background:'var(--primary)',color:'white'})]),
-      h('div',{style:{padding:20,display:'flex',flexDirection:'column',gap:12}},
-        h('div',{style:{display:'flex',gap:14,alignItems:'center',flexWrap:'wrap'}},
-          h('input',{placeholder:'Rechercher…',className:'search',value:search,onChange:e=>this.setState({search:e.target.value}),style:{padding:'9px 14px',borderRadius:6,border:'1px solid var(--line-strong)',fontSize:13,width:280}}),
-          h('div',{style:{background:'var(--danger-soft)',padding:'8px 16px',borderRadius:6,fontSize:13,fontWeight:700,color:'var(--danger)'}},'Total payé : '+this.fmt(tot)+' MRU')
-        ),
-        this.tbl([
-          {l:'Date',fn:r=>this.fmtD(r.date)},{l:'Fournisseur',fn:r=>this.gf(r.fournisseurId)?.nom||'—'},
-          {l:'Montant MRU',r:true,fn:r=>h('span',{style:{fontWeight:700,color:'var(--danger)'}},this.fmt(r.montant))},
-          {l:'Mode',k:'mode'},{l:'Référence',k:'reference'},
-          {l:'Facture imputée',fn:r=>r.factureId?this.state.facturesFournisseurs.find(f=>f.id===r.factureId)?.numero||'—':'Toutes'},
-          {l:'',fn:r=>this.btn('🗑',()=>{if(confirm('Supprimer ?')){this.save({reglementsFournisseurs:this.state.reglementsFournisseurs.filter(x=>x.id!==r.id)});this.flash('success','Supprimé');}},{background:'var(--danger-soft)',color:'var(--danger)',padding:'4px 8px',fontSize:13})}
-        ],fl,'Aucun règlement fournisseur.')
-      )
-    );
-  }
-
   rReleveFourn() {
     const h=React.createElement;
     const {fournisseurs,facturesFournisseurs,reglementsFournisseurs,selFournId,releveFournFrom,releveFournTo}=this.state;
@@ -4874,7 +4912,6 @@ class SonebApp extends React.Component {
     this.save({bonsLivraison:editId?bonsLivraison.map(b=>b.id===editId?{...rec,id:editId}:b):[...bonsLivraison,{...rec,id:this.uid(),statut:'En cours'}],...(editId?{}:{numBL:numBL+1})});
     this.closeFrm(); this.flash('success','Bon de livraison enregistré (stock débité à la confirmation )');
   }
-  saveReglFourn(){ const {form,reglementsFournisseurs,facturesFournisseurs}=this.state; if(!form.fournisseurId||!form.montant) return this.flash('error','Fournisseur et montant requis'); const rec={...form,id:this.uid(),montant:parseFloat(form.montant)||0}; let upd=facturesFournisseurs; if(form.factureId){const fac=facturesFournisseurs.find(f=>f.id===form.factureId);if(fac){const paid=[...reglementsFournisseurs,rec].filter(r=>r.factureId===form.factureId).reduce((s,r)=>s+r.montant,0);upd=facturesFournisseurs.map(f=>f.id===form.factureId?{...f,statut:paid>=fac.totalHT?'Payé':paid>0?'Partiel':'Impayé'}:f);}} this.save({reglementsFournisseurs:[...reglementsFournisseurs,rec],facturesFournisseurs:upd}); this.closeFrm(); this.flash('success','Paiement enregistré'); }
   saveFactFourn(){
     const {form,facturesFournisseurs,numFF,stockMouvements}=this.state;
     if(!form.fournisseurId||!form.totalHT) return this.flash('error','Fournisseur et montant requis');
