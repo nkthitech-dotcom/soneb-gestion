@@ -590,6 +590,16 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .btn-secondary.tone-danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%,var(--line));}
 .btn-secondary.tone-danger:hover{background:var(--danger-soft);border-color:var(--danger);}
 
+/* Charges et dépenses */
+.ch-cats{display:flex;flex-direction:column;gap:6px;}
+.ch-cats h2{margin-bottom:6px;}
+.ch-cat{display:grid;grid-template-columns:minmax(150px,220px) 1fr 130px 50px;align-items:center;gap:12px;padding:6px 8px;border:0;border-radius:6px;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-align:left;}
+.ch-cat:hover{background:var(--surface-2);} .ch-cat.on{background:var(--primary-tint);}
+.ch-cat-n{font-weight:650;} .ch-cat-b{height:10px;border-radius:5px;background:var(--surface-3);overflow:hidden;} .ch-cat-b i{display:block;height:100%;background:var(--danger);border-radius:5px;}
+.ch-cat-m{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;} .ch-cat-p{text-align:right;color:var(--muted);}
+.ch-tot{display:flex;justify-content:flex-end;align-items:baseline;gap:18px;padding:10px 16px;border-radius:8px;background:var(--surface-3);font-size:14px;}
+.ch-tot strong{font-size:18px;color:var(--danger);}
+
 </style>
 </head>
 <body>
@@ -923,7 +933,7 @@ window.SONEB_CONFIG={"url": "https://lthyhnifgjwxpyvoragw.supabase.co", "key": "
   'use strict';
   var CFG = window.SONEB_CONFIG;
   var COLLECTIONS = ['clients','fournisseurs','produits','ventes','devis','bonsLivraison','avoirsClients',
-    'reglementsClients','facturesFournisseurs','reglementsFournisseurs','stockMouvements','inventaires','bonsCommande','bonsReception'];
+    'reglementsClients','facturesFournisseurs','reglementsFournisseurs','stockMouvements','inventaires','bonsCommande','bonsReception','charges'];
   var SETTINGS = ['numFacture','numDevis','numBL','numFF','numBC','numBR','numAvoir','parametres','stockSeuils','inventaireActif','cachet','entete','pied'];
   var PER_YEAR = ['numFacture','numDevis','numBL','numFF','numBC','numBR','numAvoir','inventaireActif'];
   var LS_CACHE = 'soneb_cache_v3', LS_PENDING = 'soneb_pending_v2';
@@ -2124,6 +2134,126 @@ class SonebApp extends React.Component {
               this.btn('Supprimer', () => this.supprimerReglementsFourn([r.id]), { background: 'var(--danger-soft)', color: 'var(--danger)', padding: '5px 12px', fontSize: 13 })) }
         ], fl, 'Aucun règlement fournisseur.')));
   }
+  // ── Charges et dépenses ──
+  get CATEGORIES_CHARGES() { return ['Salaires et primes', 'Carburant', 'Électricité', 'Eau', 'Loyer', 'Transport', 'Entretien et réparations', 'Téléphone et Internet', 'Fournitures de bureau', 'Impôts et taxes', 'Frais bancaires', 'Assurances', 'Divers']; }
+  categoriesCharges() { const L = (this.state.parametres || {}).categoriesCharges; return Array.isArray(L) && L.length ? L : this.CATEGORIES_CHARGES; }
+  saveCharge() {
+    const { form, editId } = this.state, L = this.state.charges || [];
+    const cat = form.categorie === '__autre' ? String(form.categorieLibre || '').trim() : form.categorie;
+    if (!cat) return this.flash('error', 'Choisissez une catégorie');
+    if (!String(form.libelle || '').trim()) return this.flash('error', 'Saisissez le libellé de la dépense');
+    const montant = parseFloat(String(form.montant || '').replace(/\s/g, '').replace(',', '.')) || 0;
+    if (montant <= 0) return this.flash('error', 'Saisissez un montant');
+    const { categorieLibre, ...f } = form;
+    const rec = { ...f, id: editId || this.uid(), date: form.date || this.today(), categorie: cat, libelle: String(form.libelle).trim(), montant };
+    const upd = { charges: editId ? L.map(x => x.id === editId ? rec : x) : [...L, rec] };
+    if (form.categorie === '__autre' && this.categoriesCharges().indexOf(cat) < 0) upd.parametres = { ...(this.state.parametres || {}), categoriesCharges: [...this.categoriesCharges(), cat] };
+    this.save(upd); this.closeFrm();
+    this.flash('success', editId ? 'Dépense modifiée' : 'Dépense enregistrée : ' + this.fmt(montant) + ' MRU');
+  }
+  supprimerCharges(ids) {
+    const L = this.state.charges || [], S = new Set(ids), D = L.filter(x => S.has(x.id));
+    if (!D.length) return this.flash('error', 'Cochez au moins une dépense');
+    const tot = D.reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    const det = D.length === 1 ? '\n\n' + this.fmtD(D[0].date) + ' · ' + D[0].categorie + ' · ' + D[0].libelle + ' · ' + this.fmt(D[0].montant) + ' MRU' : '\n\nTotal : ' + this.fmt(tot) + ' MRU';
+    if (!confirm('Supprimer ' + (D.length === 1 ? 'cette dépense' : 'ces ' + D.length + ' dépenses') + ' ?' + det)) return;
+    this.save({ charges: L.filter(x => !S.has(x.id)) }); this.setState({ chSel: [], chSelMode: false });
+    this.flash('success', D.length === 1 ? 'Dépense supprimée' : D.length + ' dépenses supprimées');
+  }
+  rModalCharge() {
+    const h = React.createElement, f = this.state.form || {}, set = (k, v) => this.setState({ form: { ...this.state.form, [k]: v } });
+    const cats = this.categoriesCharges(), libre = f.categorie === '__autre' || (f.categorie && cats.indexOf(f.categorie) < 0);
+    const F = (l, el, w) => h('div', { className: 'fld', style: w ? { gridColumn: '1 / -1' } : null }, h('label', null, l), el);
+    return h('div', { className: 'modal-bg', onMouseDown: e => { if (e.target === e.currentTarget) this.closeFrm(); } },
+      h('div', { className: 'modal', role: 'dialog', 'aria-modal': true, 'aria-label': 'Dépense', style: { maxWidth: 640 } },
+        h('div', { className: 'modal-h' }, h('h2', null, this.state.editId ? 'Modifier la dépense' : 'Nouvelle dépense'), h('button', { type: 'button', className: 'ibtn', 'aria-label': 'Fermer', onClick: () => this.closeFrm() }, this.icon('x', { size: 18 }))),
+        h('div', { className: 'modal-b', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 } },
+          F('Date', h('input', { className: 'inp', type: 'date', value: f.date || this.today(), onChange: e => set('date', e.target.value) })),
+          F('Catégorie', h('select', { className: 'inp', value: libre ? '__autre' : (f.categorie || ''), onChange: e => set('categorie', e.target.value) },
+            h('option', { value: '' }, '— Choisir —'), ...cats.map(c => h('option', { key: c, value: c }, c)), h('option', { value: '__autre' }, 'Autre catégorie (saisir)…'))),
+          libre && F('Nouvelle catégorie', h('input', { className: 'inp', autoFocus: true, value: f.categorie === '__autre' ? (f.categorieLibre || '') : (f.categorie || ''), placeholder: 'Ex : Gardiennage', onChange: e => this.setState({ form: { ...this.state.form, categorie: '__autre', categorieLibre: e.target.value } }) }), true),
+          F('Libellé', h('input', { className: 'inp', value: f.libelle || '', placeholder: 'Ex : Gasoil camion de livraison', onChange: e => set('libelle', e.target.value) }), true),
+          F('Montant (MRU)', h('input', { className: 'inp', inputMode: 'decimal', value: f.montant == null ? '' : f.montant, placeholder: '0', onChange: e => set('montant', e.target.value), style: { fontWeight: 700 } })),
+          F('Mode de paiement', h('select', { className: 'inp', value: f.mode || '', onChange: e => set('mode', e.target.value) }, h('option', { value: '' }, '— Mode —'), ...this.modesOptions(f.mode).map(o => h('option', { key: o.v, value: o.v }, o.l)))),
+          F('Bénéficiaire', h('input', { className: 'inp', value: f.beneficiaire || '', placeholder: 'Ex : Station Total, SOMELEC…', onChange: e => set('beneficiaire', e.target.value) })),
+          F('N° pièce / reçu', h('input', { className: 'inp', value: f.reference || '', placeholder: 'Facture, reçu…', onChange: e => set('reference', e.target.value) })),
+          this.magasins().length > 1 && F('Magasin concerné', h('select', { className: 'inp', value: f.magasinId || '', onChange: e => set('magasinId', e.target.value) }, h('option', { value: '' }, 'Général (toute la société)'), ...this.magasinsVus().map(m => h('option', { key: m.id, value: m.id }, m.nom)))),
+          F('Note', h('textarea', { className: 'inp', rows: 2, value: f.note || '', onChange: e => set('note', e.target.value) }), true)),
+        h('div', { className: 'modal-f' },
+          this.btn('Annuler', () => this.closeFrm(), { background: 'var(--surface)' }),
+          this.btn(this.state.editId ? 'Enregistrer les modifications' : 'Enregistrer la dépense', () => this.saveCharge(), { background: 'var(--primary)', color: 'white' }))));
+  }
+  chargesFiltrees() {
+    const s = this.state, q = String(s.search || '').toLowerCase(), mois = s.chMois || '', cat = s.chCat || '';
+    return (s.charges || []).filter(x => (!mois || String(x.date || '').slice(0, 7) === mois) && (!cat || x.categorie === cat)
+      && (!q || [x.libelle, x.categorie, x.beneficiaire, x.reference, x.mode, x.note].some(v => String(v || '').toLowerCase().includes(q))))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }
+  rCharges() {
+    const h = React.createElement, s = this.state, L = s.charges || [], fl = this.chargesFiltrees(), mois = s.chMois || '', cat = s.chCat || '';
+    const C = window.SONEB_CLOUD, ro = !!(C && C.lectureSeule && C.lectureSeule()), selMode = !!s.chSelMode;
+    const ids = new Set(fl.map(x => x.id)), sel = (s.chSel || []).filter(id => ids.has(id)), tous = fl.length > 0 && sel.length === fl.length;
+    const tot = fl.reduce((t, x) => t + (parseFloat(x.montant) || 0), 0), totSel = fl.filter(x => sel.indexOf(x.id) >= 0).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    const cm = new Date().toISOString().slice(0, 7), ceMois = L.filter(x => String(x.date || '').slice(0, 7) === cm).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    const parCat = {}; fl.forEach(x => { const k = x.categorie || 'Divers'; parCat[k] = (parCat[k] || 0) + (parseFloat(x.montant) || 0); });
+    const cats = Object.entries(parCat).sort((a, b) => b[1] - a[1]), max = cats.length ? cats[0][1] : 1;
+    const months = [...new Set(L.map(x => String(x.date || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+    const nouveau = () => this.setState({ modal: { type: 'charge' }, editId: null, form: { date: this.today(), mode: 'Espèces', magasinId: this.restreintMag() ? this.magDefaut() : '' } });
+    return h('div', { style: { flex: 1, overflow: 'auto' } },
+      this.pgHdr('Charges et dépenses', L.length + ' dépense(s) enregistrée(s) sur l\'exercice', [!ro && this.btn('+ Nouvelle dépense', nouveau, { background: 'var(--primary)', color: 'white' })]),
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 14 } },
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 12 } },
+          this.sCard(mois || cat || s.search ? 'Total affiché' : 'Total de l\'exercice', this.fmt(Math.round(tot)) + ' MRU', fl.length + ' dépense(s)', 'var(--danger)'),
+          this.sCard('Ce mois-ci', this.fmt(Math.round(ceMois)) + ' MRU', this.moisLabel(cm), 'var(--warning-ink)'),
+          this.sCard('Plus grosse catégorie', cats.length ? cats[0][0] : '—', cats.length ? this.fmt(Math.round(cats[0][1])) + ' MRU' : 'aucune dépense', 'var(--primary)')),
+        h('div', { style: { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' } },
+          h('input', { className: 'inp', placeholder: 'Rechercher (libellé, bénéficiaire, pièce…)', value: s.search || '', onChange: e => this.setState({ search: e.target.value }), style: { width: 290 } }),
+          h('select', { className: 'inp', value: mois, onChange: e => this.setState({ chMois: e.target.value }), style: { width: 'auto' } }, h('option', { value: '' }, 'Tous les mois'), ...months.map(m => h('option', { key: m, value: m }, this.moisLabel(m)))),
+          h('select', { className: 'inp', value: cat, onChange: e => this.setState({ chCat: e.target.value }), style: { width: 'auto' } }, h('option', { value: '' }, 'Toutes les catégories'), ...[...new Set([...this.categoriesCharges(), ...L.map(x => x.categorie).filter(Boolean)])].map(c => h('option', { key: c, value: c }, c))),
+          (mois || cat) && this.btn('Effacer les filtres', () => this.setState({ chMois: '', chCat: '' }), { background: 'var(--surface)' }),
+          !ro && fl.length > 0 && this.btn(selMode ? 'Annuler la sélection' : 'Sélectionner', () => this.setState({ chSelMode: !selMode, chSel: [] }), { background: 'var(--surface)' }),
+          h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8 } },
+            this.btn('Imprimer', () => this.printCharges(fl), { background: 'var(--surface)' }),
+            this.btn('Excel', () => this.exportCSV(['Date', 'Catégorie', 'Libellé', 'Montant MRU', 'Mode', 'Bénéficiaire', 'N° pièce', 'Magasin', 'Note'],
+              fl.map(x => [this.fmtD(x.date), x.categorie, x.libelle, x.montant, x.mode || '', x.beneficiaire || '', x.reference || '', x.magasinId ? this.magNom(x.magasinId) : '', x.note || '']), 'Charges_' + (mois || 'exercice')), { background: 'var(--surface)' }))),
+        cats.length > 1 && h('section', { className: 'card ch-cats' }, h('h2', null, 'Répartition par catégorie'),
+          ...cats.map(([k, v]) => h('button', { key: k, type: 'button', className: 'ch-cat' + (cat === k ? ' on' : ''), onClick: () => this.setState({ chCat: cat === k ? '' : k }) },
+            h('span', { className: 'ch-cat-n' }, k), h('span', { className: 'ch-cat-b' }, h('i', { style: { width: Math.max(2, Math.round(v / max * 100)) + '%' } })),
+            h('span', { className: 'ch-cat-m' }, this.fmt(Math.round(v)) + ' MRU'), h('span', { className: 'ch-cat-p' }, Math.round(v / tot * 100) + ' %')))),
+        selMode && h('div', { className: 'regl-selbar', role: 'region', 'aria-label': 'Sélection' },
+          h('label', { className: 'regl-tout' }, h('input', { type: 'checkbox', checked: tous, onChange: () => this.setState({ chSel: tous ? [] : fl.map(x => x.id) }) }), tous ? 'Tout décocher' : 'Tout cocher (' + fl.length + ')'),
+          h('span', null, h('b', null, sel.length), ' dépense(s) sélectionnée(s)' + (sel.length ? ' · ' + this.fmt(totSel) + ' MRU' : '')),
+          this.btn('Supprimer la sélection (' + sel.length + ')', () => this.supprimerCharges(sel), { background: 'var(--danger)', color: 'white', marginLeft: 'auto', opacity: sel.length ? 1 : .5 })),
+        this.tbl([
+          ...(selMode ? [{ l: '', fn: r => h('input', { type: 'checkbox', 'aria-label': 'Sélectionner cette dépense', checked: sel.indexOf(r.id) >= 0, onChange: () => this.setState({ chSel: sel.indexOf(r.id) >= 0 ? sel.filter(x => x !== r.id) : [...sel, r.id] }), style: { width: 17, height: 17 } }) }] : []),
+          { l: 'Date', fn: r => this.fmtD(r.date) }, { l: 'Catégorie', fn: r => this.badge(r.categorie, 'grey') }, { l: 'Libellé', fn: r => h('span', null, h('strong', null, r.libelle), r.note ? h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, r.note) : null) },
+          { l: 'Bénéficiaire', fn: r => r.beneficiaire || '—' }, { l: 'Mode', fn: r => r.mode || '—' }, { l: 'N° pièce', fn: r => r.reference || '—' },
+          ...(this.magasins().length > 1 ? [{ l: 'Magasin', fn: r => r.magasinId ? this.magNom(r.magasinId) : 'Général' }] : []),
+          { l: 'Montant MRU', r: true, fn: r => h('strong', { style: { color: 'var(--danger)' } }, this.fmt(r.montant)) },
+          { l: '', fn: r => ro ? null : h('div', { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
+              this.btn('Modifier', () => this.setState({ modal: { type: 'charge' }, editId: r.id, form: { ...r } }), { background: 'var(--primary-soft)', color: 'var(--primary)', padding: '5px 12px', fontSize: 13 }),
+              this.btn('Supprimer', () => this.supprimerCharges([r.id]), { background: 'var(--danger-soft)', color: 'var(--danger)', padding: '5px 12px', fontSize: 13 })) }
+        ], fl, L.length ? 'Aucune dépense ne correspond aux filtres.' : 'Aucune dépense. Cliquez sur « Nouvelle dépense » pour enregistrer la première.'),
+        fl.length > 0 && h('div', { className: 'ch-tot' }, h('span', null, 'TOTAL ' + (mois ? this.moisLabel(mois) : 'affiché') + (cat ? ' · ' + cat : '')), h('strong', null, this.fmt(Math.round(tot)) + ' MRU'))));
+  }
+  printCharges(fl) {
+    const s = this.state, e = v => this.docEsc(v), tot = fl.reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    const parCat = {}; fl.forEach(x => { parCat[x.categorie || 'Divers'] = (parCat[x.categorie || 'Divers'] || 0) + (parseFloat(x.montant) || 0); });
+    const filtres = [s.chMois ? this.moisLabel(s.chMois) : 'Tout l\'exercice', s.chCat || 'toutes catégories'].join(' · ');
+    const css = '*{box-sizing:border-box;margin:0;padding:0}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#000}'
+      + '.pg{padding:12px 24px}h1{font-size:20px;margin:10px 0 2px}.per{margin-bottom:10px}table{width:100%;border-collapse:collapse;margin-top:8px}'
+      + 'th{background:#000;color:#fff;padding:7px 8px;text-align:left;font-size:13px;border:1px solid #000}td{padding:6px 8px;border:1px solid #000;vertical-align:top}'
+      + '.r{text-align:right;white-space:nowrap}tfoot td{font-weight:800}h2{font-size:15px;margin:16px 0 4px}';
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Charges et dépenses – SONEB</title><style>' + css + '</style></head><body>' + this.sonebHdr()
+      + '<div class="pg"><h1>CHARGES ET DÉPENSES</h1><div class="per">' + e(filtres) + ' · édité le ' + new Date().toLocaleDateString('fr-FR') + '</div>'
+      + '<table><thead><tr><th style="width:84px">Date</th><th style="width:140px">Catégorie</th><th>Libellé</th><th style="width:130px">Bénéficiaire</th><th style="width:84px">Mode</th><th style="width:90px">N° pièce</th><th class="r" style="width:110px">Montant MRU</th></tr></thead><tbody>'
+      + fl.map(x => '<tr><td>' + this.fmtD(x.date) + '</td><td>' + e(x.categorie) + '</td><td>' + e(x.libelle) + (x.note ? '<br><span style="font-size:12px">' + e(x.note) + '</span>' : '') + '</td><td>' + e(x.beneficiaire || '') + '</td><td>' + e(x.mode || '') + '</td><td>' + e(x.reference || '') + '</td><td class="r">' + this.fmt(x.montant) + '</td></tr>').join('')
+      + '</tbody><tfoot><tr><td colspan="6">TOTAL (' + fl.length + ' dépense(s))</td><td class="r">' + this.fmt(Math.round(tot)) + '</td></tr></tfoot></table>'
+      + '<h2>Récapitulatif par catégorie</h2><table style="width:60%"><tbody>' + Object.entries(parCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<tr><td>' + e(k) + '</td><td class="r">' + this.fmt(Math.round(v)) + '</td><td class="r" style="width:70px">' + Math.round(v / (tot || 1) * 100) + ' %</td></tr>').join('') + '</tbody></table>'
+      + '</div></body></html>';
+    this.openPrintWindow(html);
+  }
+
   rFactures() {
     const h = React.createElement, s = this.state, ventes = s.ventes || [], search = s.search || '', mois = s.facturesMonth || '', onglet = s.factOnglet || 'toutes';
     const selC = this.selClients('fc');
@@ -2232,11 +2362,14 @@ class SonebApp extends React.Component {
     const fo = {};
     ff.forEach(f => { const r = fo[f.fournisseurId] || (fo[f.fournisseurId] = { f: this.gf(f.fournisseurId) || { nom: '—' }, nb: 0, m: 0, paye: 0 }); r.nb++; r.m += n(f.totalHT); r.paye += Math.min(this.paiementsFF(f), n(f.totalHT)); });
     const parFourn = Object.values(fo).map(r => ({ ...r, reste: r.m - r.paye })).sort((a, b) => b.m - a.m);
-    const T = { ca: sum(ventes), av: sum(avoirs), enc: sum(regl, x => x.montant), achats: sum(ff), dec: sum(reglF, x => x.montant), nbF: ventes.length, nbFF: ff.length,
+    const ch = (s.charges || []).filter(dans), cat = {};
+    ch.forEach(x => { const k = x.categorie || 'Divers'; const r = cat[k] || (cat[k] = { cat: k, nb: 0, m: 0 }); r.nb++; r.m += n(x.montant); });
+    const parCharge = Object.values(cat).sort((a, b) => b.m - a.m);
+    const T = { ca: sum(ventes), av: sum(avoirs), enc: sum(regl, x => x.montant), achats: sum(ff), dec: sum(reglF, x => x.montant), nbF: ventes.length, nbFF: ff.length, charges: sum(ch, x => x.montant), nbCh: ch.length,
       creances: (s.clients || []).reduce((t, c) => t + Math.max(0, this.creancesClient(c, P.au).solde), 0),
       dettes: (s.fournisseurs || []).reduce((t, f) => t + Math.max(0, this.fSolde(f.id) || 0), 0) };
-    T.net = T.ca - T.av; T.marge = T.net - T.achats; T.qte = parMois.reduce((t, r) => t + r.qte, 0);
-    return { P, parMois, parClient, parProduit, parMode, parFourn, T, regl };
+    T.net = T.ca - T.av; T.marge = T.net - T.achats; T.resultat = T.marge - T.charges; T.qte = parMois.reduce((t, r) => t + r.qte, 0);
+    return { P, parMois, parClient, parProduit, parMode, parFourn, parCharge, T, regl };
   }
   rapTables(D) {
     const T = D.T, pc = (v, t) => t > 0 ? (Math.round(v / t * 1000) / 10).toLocaleString('fr-FR') + ' %' : '—', q = v => (Math.round(v * 100) / 100).toLocaleString('fr-FR');
@@ -2245,8 +2378,9 @@ class SonebApp extends React.Component {
       synthese: { titre: 'Synthèse de la période', cols: ['Indicateur', 'Montant MRU', 'Détail'], r: [0, 1, 0],
         rows: [['Chiffre d\'affaires HT', m(T.ca), T.nbF + ' facture(s)'], ['Avoirs accordés', m(T.av), pc(T.av, T.ca) + ' du CA'], ['Chiffre d\'affaires net', m(T.net), ''],
           ['Encaissements clients', m(T.enc), pc(T.enc, T.net) + ' du CA net'], ['Achats (factures fournisseurs)', m(T.achats), T.nbFF + ' facture(s)'],
-          ['Marge brute (CA net − achats)', m(T.marge), pc(T.marge, T.net) + ' du CA net'], ['Paiements aux fournisseurs', m(T.dec), ''],
-          ['Trésorerie de la période (encaissé − payé)', m(T.enc - T.dec), ''], ['Créances clients au ' + this.fmtD(D.P.au), m(T.creances), 'reste dû par les clients'],
+          ['Marge brute (CA net − achats)', m(T.marge), pc(T.marge, T.net) + ' du CA net'], ['Charges et dépenses', m(T.charges), T.nbCh + ' dépense(s)'],
+          ['Résultat (marge brute − charges)', m(T.resultat), pc(T.resultat, T.net) + ' du CA net'], ['Paiements aux fournisseurs', m(T.dec), ''],
+          ['Trésorerie de la période (encaissé − payé − charges)', m(T.enc - T.dec - T.charges), ''], ['Créances clients au ' + this.fmtD(D.P.au), m(T.creances), 'reste dû par les clients'],
           ['Dettes fournisseurs (exercice)', m(T.dettes), 'reste dû aux fournisseurs']], foot: null },
       mois: { titre: 'Ventes par mois', cols: ['Mois', 'Factures', 'Quantité', 'CA HT', 'Avoirs', 'CA net', 'Encaissé', 'Part du CA'], r: [0, 1, 1, 1, 1, 1, 1, 1], bar: 5,
         rows: D.parMois.map(r => [this.moisLabel(r.mois), r.nb, q(r.qte), m(r.ca), r.av ? m(r.av) : '', m(r.net), m(r.enc), pc(r.net, T.net)]),
@@ -2260,11 +2394,13 @@ class SonebApp extends React.Component {
       encaissements: { titre: 'Encaissements par mode de paiement', cols: ['Mode de paiement', 'Règlements', 'Montant MRU', 'Part'], r: [0, 1, 1, 1], bar: 2,
         rows: D.parMode.map(r => [r.mode === 'Virement' ? 'Virement bancaire' : r.mode, r.nb, m(r.m), pc(r.m, T.enc)]),
         val: D.parMode.map(r => r.m), foot: ['TOTAL', D.regl.length, m(T.enc), '100 %'] },
+      charges: { titre: 'Charges et dépenses par catégorie', cols: ['Catégorie', 'Dépenses', 'Montant MRU', 'Part des charges'], r: [0, 1, 1, 1], bar: 2,
+        rows: (D.parCharge || []).map(r => [r.cat, r.nb, m(r.m), pc(r.m, T.charges)]), val: (D.parCharge || []).map(r => r.m), foot: ['TOTAL', T.nbCh, m(T.charges), '100 %'] },
       achats: { titre: 'Achats par fournisseur', cols: ['Fournisseur', 'Factures', 'Montant HT', 'Payé', 'Reste à payer', 'Part des achats'], r: [0, 1, 1, 1, 1, 1], bar: 2,
         rows: D.parFourn.map(r => [r.f.nom, r.nb, m(r.m), m(r.paye), m(r.reste), pc(r.m, T.achats)]),
         val: D.parFourn.map(r => r.m), foot: ['TOTAL', T.nbFF, m(T.achats), m(D.parFourn.reduce((t, r) => t + r.paye, 0)), m(D.parFourn.reduce((t, r) => t + r.reste, 0)), '100 %'] } };
   }
-  get RAPPORTS() { return [['synthese', 'Synthèse'], ['mois', 'Ventes par mois'], ['clients', 'Ventes par client'], ['produits', 'Ventes par produit'], ['encaissements', 'Encaissements'], ['achats', 'Achats']]; }
+  get RAPPORTS() { return [['synthese', 'Synthèse'], ['mois', 'Ventes par mois'], ['clients', 'Ventes par client'], ['produits', 'Ventes par produit'], ['encaissements', 'Encaissements'], ['achats', 'Achats'], ['charges', 'Charges']]; }
   rRapports() {
     const h = React.createElement, s = this.state, D = this.rapData(), R = this.rapTables(D), k = s.rapVue || 'synthese', X = R[k], T = D.T, P = D.P;
     const f = v => this.fmt(Math.round(v));
@@ -2283,19 +2419,19 @@ class SonebApp extends React.Component {
           this.sCard('Chiffre d\'affaires net', f(T.net) + ' MRU', T.nbF + ' facture(s), avoirs déduits', 'var(--primary)'),
           this.sCard('Encaissé', f(T.enc) + ' MRU', T.net > 0 ? Math.round(T.enc / T.net * 100) + ' % du CA net' : '—', 'var(--success)'),
           this.sCard('Achats', f(T.achats) + ' MRU', T.nbFF + ' facture(s) fournisseur', 'var(--warning-ink)'),
-          this.sCard('Marge brute', f(T.marge) + ' MRU', 'CA net − achats', T.marge >= 0 ? 'var(--success)' : 'var(--danger)'),
+          this.sCard('Résultat', f(T.resultat) + ' MRU', 'CA net − achats − charges (' + f(T.charges) + ')', T.resultat >= 0 ? 'var(--success)' : 'var(--danger)'),
           this.sCard('Créances clients', f(T.creances) + ' MRU', 'au ' + this.fmtD(P.au), 'var(--danger)')),
         h('div', { className: 'cr-tabs', role: 'group', 'aria-label': 'Rapport' }, ...this.RAPPORTS.map(([kk, l]) => h('button', { key: kk, type: 'button', className: 'cr-tab' + (k === kk ? ' on' : ''), 'aria-pressed': k === kk, onClick: () => this.setState({ rapVue: kk }) }, l))),
         h('section', { className: 'card rap-card' },
           h('h2', null, X.titre),
           X.rows.length ? h('div', { style: { overflowX: 'auto' } }, h('table', { className: 'rap-t' },
             h('thead', null, h('tr', null, ...X.cols.map((c, i) => h('th', { key: i, className: X.r[i] ? 'r' : '' }, c)), X.bar != null ? h('th', { className: 'rap-bh' }) : null)),
-            h('tbody', null, ...X.rows.map((row, j) => h('tr', { key: j, className: k === 'synthese' && [2, 5, 7].indexOf(j) >= 0 ? 'fort' : '' },
+            h('tbody', null, ...X.rows.map((row, j) => h('tr', { key: j, className: k === 'synthese' && [2, 5, 7, 9].indexOf(j) >= 0 ? 'fort' : '' },
               ...row.map((v, i) => h('td', { key: i, className: X.r[i] ? 'r' : '' }, v)),
               X.bar != null ? h('td', { className: 'rap-b' }, h('i', { style: { width: Math.max(0, Math.round(X.val[j] / max * 100)) + '%' } })) : null))),
             X.foot ? h('tfoot', null, h('tr', null, ...X.foot.map((v, i) => h('td', { key: i, className: X.r[i] ? 'r' : '' }, v)), X.bar != null ? h('td') : null)) : null))
             : h('div', { className: 'empty' }, 'Aucune donnée sur cette période.')),
-        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Montants hors taxes, en MRU, calculés sur les documents de l\'exercice affiché. La marge brute compare le chiffre d\'affaires net aux factures fournisseurs de la même période.')));
+        h('p', { style: { fontSize: 13, color: 'var(--muted)', margin: 0 } }, 'Montants hors taxes, en MRU, calculés sur les documents de l\'exercice affiché. La marge brute compare le chiffre d\'affaires net aux factures fournisseurs de la même période ; le résultat déduit en plus les charges et dépenses.')));
   }
   printRapport(k, D) {
     const R = this.rapTables(D), L = k === 'tout' ? this.RAPPORTS.map(x => x[0]) : [k];
@@ -2304,7 +2440,7 @@ class SonebApp extends React.Component {
       + 'table{width:100%;border-collapse:collapse}th{background:#1e3a5f;color:#fff;padding:7px 8px;text-align:left;font-size:13px;border:1px solid #1e3a5f}td{padding:6px 8px;border:1px solid #d5dde8}'
       + '.r{text-align:right;white-space:nowrap}tbody tr:nth-child(even) td{background:#f3f6fa}tfoot td{font-weight:800;background:#e2e8f0;border-top:2px solid #1e3a5f}tr.fort td{font-weight:800}';
     const tab = x => '<h2>' + x.titre + '</h2><table><thead><tr>' + x.cols.map((c, i) => '<th class="' + (x.r[i] ? 'r' : '') + '">' + c + '</th>').join('') + '</tr></thead><tbody>'
-      + (x.rows.length ? x.rows.map((row, j) => '<tr class="' + (x === R.synthese && [2, 5, 7].indexOf(j) >= 0 ? 'fort' : '') + '">' + row.map((v, i) => '<td class="' + (x.r[i] ? 'r' : '') + '">' + String(v).replace(/</g, '&lt;') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + x.cols.length + '">Aucune donnée sur cette période.</td></tr>')
+      + (x.rows.length ? x.rows.map((row, j) => '<tr class="' + (x === R.synthese && [2, 5, 7, 9].indexOf(j) >= 0 ? 'fort' : '') + '">' + row.map((v, i) => '<td class="' + (x.r[i] ? 'r' : '') + '">' + String(v).replace(/</g, '&lt;') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + x.cols.length + '">Aucune donnée sur cette période.</td></tr>')
       + '</tbody>' + (x.foot ? '<tfoot><tr>' + x.foot.map((v, i) => '<td class="' + (x.r[i] ? 'r' : '') + '">' + v + '</td>').join('') + '</tr></tfoot>' : '') + '</table>';
     const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport SONEB – ' + this.fmtD(D.P.du) + ' au ' + this.fmtD(D.P.au) + '</title><style>' + css + '</style></head><body>' + this.sonebHdr()
       + '<div class="pg"><h1>' + (L.length > 1 ? 'RAPPORT D\'ACTIVITÉ' : 'RAPPORT – ' + R[k].titre.toUpperCase()) + '</h1><div class="per">Période du <b>' + this.fmtD(D.P.du) + '</b> au <b>' + this.fmtD(D.P.au) + '</b> · édité le ' + new Date().toLocaleDateString('fr-FR') + ' · montants HT en MRU</div>'
@@ -3343,6 +3479,7 @@ class SonebApp extends React.Component {
       clipboard: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'r8 2 8 4 1', 'M9 14l2 2 4-4'],
       gauge: ['M12 14l4-4', 'M3.3 19a10 10 0 1 1 17.4 0'],
       pie: ['M21.21 15.89A10 10 0 1 1 8 2.83', 'M22 12A10 10 0 0 0 12 2v10z'],
+      wallet: ['M20 7H5a2 2 0 0 1 0-4h13v4', 'M3 5v14a2 2 0 0 0 2 2h15V7', 'M16 14h.01'],
       'cloud-off': ['M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3', 'M1 1l22 22'],
       settings: ['c12 12 3', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'],
       edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z'],
@@ -3461,7 +3598,7 @@ class SonebApp extends React.Component {
       { k: 'bonsLivraison', icon: 'truck', l: 'Bons de livraison' }, { k: 'avoirsCli', icon: 'corner-up-left', l: 'Factures d\'avoir' },
       { k: 'reglCli', icon: 'credit-card', l: 'Règlements clients' }, { k: 'releveCli', icon: 'ledger', l: 'Relevés clients' }, { k: 'creances', icon: 'hourglass', l: 'Suivi des créances' },
       { div: 'Achats' }, { k: 'achats', icon: 'briefcase', l: 'Achats fournisseurs' }, { k: 'bonsCommande', icon: 'cart', l: 'Bons de commande' }, { k: 'bonsReception', icon: 'inbox', l: 'Bons de réception' }, { k: 'factFourn', icon: 'file-text', l: 'Factures fournisseurs' },
-      { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' },
+      { k: 'reglFourn', icon: 'credit-card', l: 'Règlements fournisseurs' }, { k: 'releveFourn', icon: 'ledger', l: 'Relevés fournisseurs' }, { k: 'charges', icon: 'wallet', l: 'Charges et dépenses' },
       { div: 'Stock' }, { k: 'stock', icon: 'box', l: 'Mouvements de stock' }, { k: 'etatStock', icon: 'bar-chart-2', l: 'État du stock' }, { k: 'inventaire', icon: 'clipboard', l: 'Inventaire' },
       { div: 'Synthèse' }, { k: 'rapports', icon: 'pie', l: 'Rapports' }, { k: 'situation', icon: 'gauge', l: 'Situation générale' },
       { div: 'Réglages' }, { k: 'parametres', icon: 'settings', l: 'Paramètres' },
@@ -3471,7 +3608,7 @@ class SonebApp extends React.Component {
     const L = { dashboard: ['', 'Tableau de bord'], clients: ['', 'Clients'], fournisseurs: ['', 'Fournisseurs'], produits: ['', 'Produits et tarifs'],
       devis: ['Ventes', 'Devis'], factures: ['Ventes', 'Factures clients'], bonsLivraison: ['Ventes', 'Bons de livraison'], avoirsCli: ['Ventes', 'Factures d\'avoir'],
       reglCli: ['Ventes', 'Règlements clients'], releveCli: ['Ventes', 'Relevés clients'], creances: ['Ventes', 'Suivi des créances'], factFourn: ['Achats', 'Factures fournisseurs'], bonsCommande: ['Achats', 'Bons de commande'], bonsReception: ['Achats', 'Bons de réception'], achats: ['Achats', 'Achats fournisseurs'],
-      reglFourn: ['Achats', 'Règlements fournisseurs'], releveFourn: ['Achats', 'Relevés fournisseurs'], stock: ['Stock', 'Mouvements de stock'],
+      reglFourn: ['Achats', 'Règlements fournisseurs'], releveFourn: ['Achats', 'Relevés fournisseurs'], charges: ['Achats', 'Charges et dépenses'], stock: ['Stock', 'Mouvements de stock'],
       etatStock: ['Stock', 'État du stock'], inventaire: ['Stock', 'Inventaire'], situation: ['Synthèse', 'Situation générale'], rapports: ['Synthèse', 'Rapports'], parametres: ['Réglages', 'Paramètres'] };
     return L[k] || ['', ''];
   }
@@ -3762,7 +3899,7 @@ class SonebApp extends React.Component {
       complet: { l: 'Accès complet', d: 'Toutes les pages, sans la gestion des comptes' },
       commercial: { l: 'Commercial', d: 'Clients, devis, factures, livraisons, règlements, créances', m: ['dashboard', 'clients', 'produits', 'devis', 'factures', 'bonsLivraison', 'avoirsCli', 'reglCli', 'releveCli', 'creances', 'etatStock', 'rapports'] },
       magasinier: { l: 'Magasinier', d: 'Stock, inventaire, réceptions et livraisons', m: ['produits', 'bonsLivraison', 'bonsReception', 'stock', 'etatStock', 'inventaire'] },
-      comptable: { l: 'Comptable', d: 'Factures, règlements, relevés, créances, achats, rapports', m: ['dashboard', 'clients', 'fournisseurs', 'factures', 'avoirsCli', 'reglCli', 'releveCli', 'creances', 'achats', 'factFourn', 'reglFourn', 'releveFourn', 'rapports', 'situation'] },
+      comptable: { l: 'Comptable', d: 'Factures, règlements, relevés, créances, achats, rapports', m: ['dashboard', 'clients', 'fournisseurs', 'factures', 'avoirsCli', 'reglCli', 'releveCli', 'creances', 'achats', 'factFourn', 'reglFourn', 'releveFourn', 'charges', 'rapports', 'situation'] },
       acheteur: { l: 'Achats', d: 'Fournisseurs, commandes, réceptions, factures et paiements fournisseurs', m: ['fournisseurs', 'produits', 'achats', 'bonsCommande', 'bonsReception', 'factFourn', 'reglFourn', 'releveFourn', 'etatStock'] },
       consultation: { l: 'Consultation', d: 'Voit toutes les pages, ne peut rien modifier', lecture: true },
       perso: { l: 'Personnalisé', d: 'Vous cochez les pages autorisées' }
@@ -4959,6 +5096,7 @@ class SonebApp extends React.Component {
     const {modal,form,formLignes,clients,fournisseurs,produits,ventes,facturesFournisseurs}=this.state;
     if(!modal) return null;
     if(modal.type==='mvt') return this.rModalMvt();
+    if(modal.type==='charge') return this.rModalCharge();
 
     const wrap=(title,content,onSave,wide=false)=>h('div',{className:'modal-bg',onMouseDown:e=>{if(e.target===e.currentTarget)this.closeFrm();}},
       h('div',{className:'modal'+(wide?' wide':''),role:'dialog','aria-modal':true,'aria-label':title},
@@ -5303,7 +5441,7 @@ class SonebApp extends React.Component {
       dashboard:()=>this.rDashboard(), clients:()=>this.rClients(), fournisseurs:()=>this.rFournisseurs(),
       produits:()=>this.rProduits(), devis:()=>this.rDevis(), factures:()=>this.rFactures(),
       bonsLivraison:()=>this.rBL(), avoirsCli:()=>this.rAvoirsCli(), reglCli:()=>this.rReglCli(), releveCli:()=>this.rReleveCli(),
-      factFourn:()=>this.rFactFourn(), bonsCommande:()=>this.rBonsCommande(), creances:()=>this.rCreances(), rapports:()=>this.rRapports(), achats:()=>this.rAchats(), bonsReception:()=>this.rBonsReception(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
+      factFourn:()=>this.rFactFourn(), bonsCommande:()=>this.rBonsCommande(), creances:()=>this.rCreances(), rapports:()=>this.rRapports(), achats:()=>this.rAchats(), charges:()=>this.rCharges(), bonsReception:()=>this.rBonsReception(), reglFourn:()=>this.rReglFourn(), releveFourn:()=>this.rReleveFourn(),
       stock:()=>this.rStock(), etatStock:()=>this.rEtatStock(), inventaire:()=>this.rInventaire(), parametres:()=>this.rParametres(),
       situation:()=>this.rSituation(),
     };
