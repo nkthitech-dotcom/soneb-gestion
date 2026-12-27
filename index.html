@@ -635,6 +635,28 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .db-fst{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;}
 .db-fst.is-ok{background:#e6f6ef;color:#047857;} .db-fst.is-part{background:#fdf3e2;color:#b45309;} .db-fst.is-imp{background:#fdecec;color:#b91c1c;}
 
+/* Paramètres : rubriques repliées avec résumé */
+.prm-top{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted);margin-bottom:2px;}
+.prm{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;}
+.prm.open{border-color:var(--line-strong);box-shadow:0 4px 14px rgba(15,23,42,.06);}
+.prm-h{width:100%;display:grid;grid-template-columns:minmax(180px,260px) 1fr auto;align-items:center;gap:16px;padding:14px 18px;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ink);}
+.prm-h:hover{background:var(--surface-2);}
+.prm-h:focus-visible{outline:2px solid var(--primary);outline-offset:-2px;}
+.prm-t{font-weight:800;font-size:14.5px;}
+.prm-r{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.prm-c{font-size:22px;line-height:1;color:var(--muted);transition:transform .15s ease;}
+.prm.open .prm-c{transform:rotate(90deg);color:var(--primary);}
+.prm-b{border-top:1px solid var(--line);}
+.prm-b>.prm-in{padding:16px 18px 18px !important;}
+@media (max-width:760px){.prm-h{grid-template-columns:1fr auto;row-gap:2px;}.prm-r{grid-column:1;grid-row:2;white-space:normal;}.prm-c{grid-row:1 / span 2;grid-column:2;}}
+@media (prefers-reduced-motion: reduce){.prm-c{transition:none;}}
+/* bouton Paramètres en haut du tableau de bord */
+.db-hero{position:relative;}
+.db-hero-prm{position:relative;z-index:2;display:inline-flex;align-items:center;gap:7px;margin-left:auto;margin-right:clamp(12px,24%,300px);height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer;flex:none;box-shadow:0 1px 2px rgba(15,23,42,.06);}
+.db-hero-prm:hover{border-color:var(--primary);color:var(--primary);}
+.db-hero-prm:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
+@media (max-width:760px){.db-hero-prm{margin-right:0;}.db-hero-prm span{display:none;}.db-hero-prm{width:40px;padding:0;justify-content:center;}}
+
 </style>
 </head>
 <body>
@@ -3935,6 +3957,7 @@ class SonebApp extends React.Component {
           h('div', { className: 'db-hero-t' },
             h('h1', null, 'Tableau de bord', h('span', null, ' – Exercice ' + D.Y)),
             h('p', null, 'Gestion commerciale · Ventes · Livraisons · Stocks · Encaissements')),
+          h('button', { type: 'button', className: 'db-hero-prm', onClick: () => this.setState({ module: 'parametres' }) }, this.icon('settings', { size: 18 }), h('span', null, 'Paramètres')),
           h('img', { className: 'db-hero-img', src: window.SONEB_ASSETS.bouteilles, alt: 'Gamme Mana Benichab : bouteilles et bonbonnes' })
         ),
         this.raccourcis(),
@@ -4195,7 +4218,47 @@ class SonebApp extends React.Component {
         )
       )
     );
-    return h('div', { style: { flex: 1, overflow: 'auto' } }, ...React.Children.toArray(base.props.children), extra);
+    // chaque bloc devient un résumé d'une ligne, ouvert d'un clic
+    const [hdr, corps] = React.Children.toArray(base.props.children);
+    const blocs = [...React.Children.toArray(corps && corps.props ? corps.props.children : []), ...React.Children.toArray(extra.props.children)];
+    const plies = blocs.map((el, i) => this.blocParam(el, i)), titres = plies.filter(x => x.t).map(x => x.t);
+    const ouv = this.state.prmOuverts || {}, tousOuverts = titres.length && titres.every(t => ouv[t]);
+    return h('div', { style: { flex: 1, overflow: 'auto' } }, hdr,
+      h('div', { style: { padding: 20, display: 'flex', flexDirection: 'column', gap: 10 } },
+        h('div', { className: 'prm-top' }, h('span', null, titres.length + ' rubriques — cliquez sur une rubrique pour l\'ouvrir'),
+          this.btn(tousOuverts ? 'Tout replier' : 'Tout ouvrir', () => this.setState({ prmOuverts: tousOuverts ? {} : Object.fromEntries(titres.map(t => [t, true])) }), { background: 'var(--surface)' })),
+        ...plies.map(x => x.el)));
+  }
+  resumeParam(t) {
+    const s = this.state, p = s.parametres || {}, c = window.SONEB_CLOUD, cl = s.cloud || {}, n = (k, l) => k + ' ' + l + (k > 1 ? 's' : '');
+    const T = String(t).toLowerCase();
+    if (T.includes('société')) return [p.societe, p.telephone, p.nif ? 'NIF ' + p.nif : ''].filter(Boolean).join(' · ') || 'À compléter';
+    if (T.includes('numérotation')) return 'Prochaine facture ' + this.numAuto('facture') + ' · BL ' + this.numAuto('bl') + ' · devis ' + this.numAuto('devis');
+    if (T.includes('exercice')) { const ex = (cl.exercices || []).find(e => String(e.annee) === String(cl.exercice || s.exercice)) || {}; return 'Exercice ' + (cl.exercice || s.exercice || '') + (ex.statut === 'clos' ? ' (clôturé)' : ' (ouvert)') + ' · ' + n((cl.exercices || []).length || 1, 'exercice'); }
+    if (T.includes('base de données')) { const E = this.etatSync(); return E.net + ' · ' + E.sync; }
+    if (T.includes('en-tête')) return (s.entete ? 'En-tête personnalisé' : 'En-tête SONEB') + ' · ' + (s.pied ? 'pied de page personnalisé' : 'pied de page SONEB');
+    if (T.includes('objets')) return n(this.objetsVente().length, 'objet') + ' dans la liste déroulante';
+    if (T.includes('banques')) { const B = this.banques(); return B.length ? B.join(', ') : 'Aucune banque'; }
+    if (T.includes('cachet')) return s.cachet ? 'Cachet enregistré' : 'Aucun cachet enregistré';
+    if (T.includes('comptes')) return Array.isArray(s.membres) ? n(s.membres.length, 'compte') + ' · ' + s.membres.filter(m => m.role === 'admin').length + ' administrateur(s)' : (c && c.role === 'admin' ? 'Administrateur' : 'Utilisateur');
+    if (T.includes('mot de passe')) return 'Connecté avec ' + ((c && c.user && c.user.email) || '');
+    if (T.includes('journal')) return 'Historique des modifications';
+    return '';
+  }
+  blocParam(el, i) {
+    const h = React.createElement;
+    if (!el || !el.props) return { el };
+    const enfants = React.Children.toArray(el.props.children);
+    const k = enfants.findIndex(x => x && x.type === 'h2');
+    if (k < 0) return { el };
+    const titre = React.Children.toArray(enfants[k].props.children).filter(x => typeof x === 'string').join('').trim();
+    if (!titre) return { el };
+    const ouvert = !!(this.state.prmOuverts || {})[titre], id = 'prm-' + i;
+    const toggle = () => this.setState({ prmOuverts: { ...(this.state.prmOuverts || {}), [titre]: !ouvert } });
+    return { t: titre, el: h('section', { key: id, className: 'prm' + (ouvert ? ' open' : '') },
+      h('button', { type: 'button', className: 'prm-h', 'aria-expanded': ouvert, 'aria-controls': id, onClick: toggle },
+        h('span', { className: 'prm-t' }, titre), h('span', { className: 'prm-r' }, this.resumeParam(titre)), h('span', { className: 'prm-c', 'aria-hidden': true }, '›')),
+      ouvert && h('div', { id, className: 'prm-b' }, React.cloneElement(el, { key: 'c', className: ((el.props.className || '') + ' prm-in').trim(), style: { ...(el.props.style || {}), border: 0, boxShadow: 'none', background: 'transparent', margin: 0 } }, ...enfants.filter((_, j) => j !== k)))) };
   }
 
   // ── Mise en page des devis, factures, avoirs et bons de livraison ──
