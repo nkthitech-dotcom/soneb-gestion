@@ -601,7 +601,7 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .ch-tot strong{font-size:18px;color:var(--danger);}
 
 /* Accès rapides du tableau de bord */
-.rc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+.rc{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;}
 .rc-t{position:relative;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 1px 2px rgba(15,23,42,.05);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease;overflow:hidden;}
 .rc-t::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--rc);opacity:.9;}
 .rc-t:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.10);border-color:var(--rc);}
@@ -614,7 +614,7 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .rc-go{display:none;}
 .rc-plus{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:10px;border:0;background:var(--rc);color:#fff;font-size:20px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 2px 6px color-mix(in srgb,var(--rc) 40%,transparent);}
 .rc-plus:hover{filter:brightness(1.08);}
-.rc-blue{--rc:#2563eb;--rc-bg:#eaf1ff;} .rc-red{--rc:#dc2626;--rc-bg:#fdecec;} .rc-violet{--rc:#7c3aed;--rc-bg:#f1ebff;} .rc-green{--rc:#059669;--rc-bg:#e6f6ef;} .rc-amber{--rc:#d97706;--rc-bg:#fdf3e2;}
+.rc-blue{--rc:#2563eb;--rc-bg:#eaf1ff;} .rc-red{--rc:#dc2626;--rc-bg:#fdecec;} .rc-violet{--rc:#7c3aed;--rc-bg:#f1ebff;} .rc-green{--rc:#059669;--rc-bg:#e6f6ef;} .rc-amber{--rc:#d97706;--rc-bg:#fdf3e2;} .rc-teal{--rc:#0891b2;--rc-bg:#e3f6fa;}
 @media (prefers-reduced-motion: reduce){.rc-t{transition:none;}.rc-t:hover{transform:none;}}
 @media (max-width: 600px){
   .rc{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
@@ -3852,11 +3852,13 @@ class SonebApp extends React.Component {
     const M = this.peutVoir('factures') || this.peutVoir('creances') ? this.paiementsFactures() : {};
     const imp = (s.ventes || []).filter(v => (M[v.id] ? M[v.id].reste : (parseFloat(v.totalHT) || 0)) > 0.004);
     const reste = imp.reduce((t, v) => t + (M[v.id] ? M[v.id].reste : (parseFloat(v.totalHT) || 0)), 0);
+    const blEnCours = (s.bonsLivraison || []).filter(b => this.voitMag(b.magasinId) && (b.statut || 'En cours') !== 'Livré').length;
     const bcEnCours = (s.bonsCommande || []).filter(b => !b.brRef && !b.recu && b.statut !== 'Facturé' && b.statut !== 'Reçu').length;
     const seuils = s.stockSeuils || {}, alertes = (s.produits || []).filter(p => this.stockQteVu(p.id) <= (seuils[p.id] || 0) && (this.stockQteVu(p.id) !== 0 || seuils[p.id])).length;
     const T = [
       { k: 'charges', ic: 'wallet', cls: 'rc-red', l: 'Charges et dépenses', x: 'Ce mois : ' + f(chMois) + ' MRU', plus: 'Nouvelle dépense', fn: () => this.setState({ module: 'charges', modal: { type: 'charge' }, editId: null, form: { date: this.today(), mode: 'Espèces', magasinId: this.restreintMag() ? this.magDefaut() : '' } }) },
       { k: 'factures', ic: 'receipt', cls: 'rc-blue', l: 'Factures', x: imp.length ? imp.length + ' impayée(s) · ' + f(reste) + ' MRU' : 'Toutes encaissées', plus: 'Nouvelle facture', fn: () => { this.setState({ module: 'factures' }); this.openDoc('facture', {}); } },
+      { k: 'bonsLivraison', ic: 'truck', cls: 'rc-teal', l: 'Bons de livraison', x: blEnCours ? blEnCours + ' en cours de livraison' : 'Tous livrés', plus: 'Nouveau bon de livraison', fn: () => { this.setState({ module: 'bonsLivraison' }); this.openDoc('bl', {}); } },
       { k: 'bonsCommande', ic: 'cart', cls: 'rc-violet', l: 'Bons de commande', x: bcEnCours ? bcEnCours + ' en attente de réception' : 'Aucun en attente', plus: 'Nouveau bon de commande', fn: () => { this.setState({ module: 'bonsCommande' }); this.openDoc('bc', {}); } },
       { k: 'etatStock', ic: 'bar-chart-2', cls: 'rc-green', l: 'État de stock', x: alertes ? alertes + ' produit(s) en alerte' : 'Aucune alerte de stock' },
       { k: 'creances', ic: 'hourglass', cls: 'rc-amber', l: 'Suivi des créances', x: 'Reste dû : ' + f(reste) + ' MRU' }
