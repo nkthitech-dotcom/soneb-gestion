@@ -600,6 +600,30 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .ch-tot{display:flex;justify-content:flex-end;align-items:baseline;gap:18px;padding:10px 16px;border-radius:8px;background:var(--surface-3);font-size:14px;}
 .ch-tot strong{font-size:18px;color:var(--danger);}
 
+/* Accès rapides du tableau de bord */
+.rc{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;}
+.rc-t{position:relative;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 1px 2px rgba(15,23,42,.05);transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease;overflow:hidden;}
+.rc-t::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--rc);opacity:.9;}
+.rc-t:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.10);border-color:var(--rc);}
+.rc-main{width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:14px 14px 14px 18px;border:0;background:none;font:inherit;text-align:left;cursor:pointer;color:var(--ink);}
+.rc-main:focus-visible,.rc-plus:focus-visible{outline:2px solid var(--rc);outline-offset:-3px;}
+.rc-ic{margin-bottom:8px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--rc-bg);color:var(--rc);}
+.rc-tx{display:contents;}
+.rc-l{font-weight:800;font-size:15px;line-height:1.2;}
+.rc-x{font-size:13px;line-height:1.35;color:var(--muted);}
+.rc-go{display:none;}
+.rc-plus{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:10px;border:0;background:var(--rc);color:#fff;font-size:20px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 2px 6px color-mix(in srgb,var(--rc) 40%,transparent);}
+.rc-plus:hover{filter:brightness(1.08);}
+.rc-blue{--rc:#2563eb;--rc-bg:#eaf1ff;} .rc-red{--rc:#dc2626;--rc-bg:#fdecec;} .rc-violet{--rc:#7c3aed;--rc-bg:#f1ebff;} .rc-green{--rc:#059669;--rc-bg:#e6f6ef;} .rc-amber{--rc:#d97706;--rc-bg:#fdf3e2;}
+@media (prefers-reduced-motion: reduce){.rc-t{transition:none;}.rc-t:hover{transform:none;}}
+@media (max-width: 600px){
+  .rc{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .rc-main{padding:11px 10px 11px 14px;}
+  .rc-ic{width:34px;height:34px;margin-bottom:6px;border-radius:10px;}
+  .rc-l{font-size:13.5px;} .rc-x{font-size:13px;}
+  .rc-plus{top:10px;right:10px;width:30px;height:30px;font-size:18px;}
+}
+
 </style>
 </head>
 <body>
@@ -3796,6 +3820,32 @@ class SonebApp extends React.Component {
       sous && h('text', { x: size / 2, y: size / 2 + 22, textAnchor: 'middle', className: 'donut-s' }, sous));
   }
 
+  // ── Accès rapides du tableau de bord ──
+  raccourcis() {
+    const h = React.createElement, s = this.state, f = v => this.fmt(Math.round(v)), C = window.SONEB_CLOUD, ro = !!(C && C.lectureSeule && C.lectureSeule());
+    const cm = new Date().toISOString().slice(0, 7);
+    const chMois = (s.charges || []).filter(x => String(x.date || '').slice(0, 7) === cm).reduce((t, x) => t + (parseFloat(x.montant) || 0), 0);
+    const M = this.peutVoir('factures') || this.peutVoir('creances') ? this.paiementsFactures() : {};
+    const imp = (s.ventes || []).filter(v => (M[v.id] ? M[v.id].reste : (parseFloat(v.totalHT) || 0)) > 0.004);
+    const reste = imp.reduce((t, v) => t + (M[v.id] ? M[v.id].reste : (parseFloat(v.totalHT) || 0)), 0);
+    const bcEnCours = (s.bonsCommande || []).filter(b => !b.brRef && !b.recu && b.statut !== 'Facturé' && b.statut !== 'Reçu').length;
+    const seuils = s.stockSeuils || {}, alertes = (s.produits || []).filter(p => this.stockQteVu(p.id) <= (seuils[p.id] || 0) && (this.stockQteVu(p.id) !== 0 || seuils[p.id])).length;
+    const T = [
+      { k: 'charges', ic: 'wallet', cls: 'rc-red', l: 'Charges et dépenses', x: 'Ce mois : ' + f(chMois) + ' MRU', plus: 'Nouvelle dépense', fn: () => this.setState({ module: 'charges', modal: { type: 'charge' }, editId: null, form: { date: this.today(), mode: 'Espèces', magasinId: this.restreintMag() ? this.magDefaut() : '' } }) },
+      { k: 'factures', ic: 'receipt', cls: 'rc-blue', l: 'Factures', x: imp.length ? imp.length + ' impayée(s) · ' + f(reste) + ' MRU' : 'Toutes encaissées', plus: 'Nouvelle facture', fn: () => { this.setState({ module: 'factures' }); this.openDoc('facture', {}); } },
+      { k: 'bonsCommande', ic: 'cart', cls: 'rc-violet', l: 'Bons de commande', x: bcEnCours ? bcEnCours + ' en attente de réception' : 'Aucun en attente', plus: 'Nouveau bon de commande', fn: () => { this.setState({ module: 'bonsCommande' }); this.openDoc('bc', {}); } },
+      { k: 'etatStock', ic: 'bar-chart-2', cls: 'rc-green', l: 'État de stock', x: alertes ? alertes + ' produit(s) en alerte' : 'Aucune alerte de stock' },
+      { k: 'creances', ic: 'hourglass', cls: 'rc-amber', l: 'Suivi des créances', x: 'Reste dû : ' + f(reste) + ' MRU' }
+    ].filter(t => this.peutVoir(t.k));
+    if (!T.length) return null;
+    return h('nav', { className: 'rc', 'aria-label': 'Accès rapides' }, ...T.map(t => h('div', { key: t.k, className: 'rc-t ' + t.cls },
+      h('button', { type: 'button', className: 'rc-main', onClick: () => this.setState({ module: t.k }) },
+        h('span', { className: 'rc-ic', 'aria-hidden': true }, this.icon(t.ic, { size: 22, strokeWidth: 2.2 })),
+        h('span', { className: 'rc-tx' }, h('span', { className: 'rc-l' }, t.l), h('span', { className: 'rc-x' }, t.x)),
+        h('span', { className: 'rc-go', 'aria-hidden': true }, '›')),
+      t.fn && !ro && h('button', { type: 'button', className: 'rc-plus', title: t.plus, 'aria-label': t.plus, onClick: t.fn }, '+'))));
+  }
+
   rDashboard() {
     const h = React.createElement, s = this.state, D = this.dashData();
     const nb = n => this.fmt(Math.round(n)), cloud = s.cloud || {};
@@ -3861,6 +3911,7 @@ class SonebApp extends React.Component {
             h('p', null, 'Gestion commerciale · Ventes · Livraisons · Stocks · Encaissements')),
           h('img', { className: 'db-hero-img', src: window.SONEB_ASSETS.bouteilles, alt: 'Gamme Mana Benichab : bouteilles et bonbonnes' })
         ),
+        this.raccourcis(),
         h('div', { className: 'db-filters' },
           sel('Exercice', 'calendar', String(D.Y), v => this.changerExercice(parseInt(v, 10)), exos),
           sel('Période', null, s.dashPeriode || 'exo', v => this.setState({ dashPeriode: v }), [{ v: 'exo', l: 'Tout l\'exercice' }, { v: '3m', l: '3 derniers mois' }, { v: 'mois', l: 'Mois en cours' }, ...moisOpts]),
