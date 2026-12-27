@@ -652,10 +652,15 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 @media (prefers-reduced-motion: reduce){.prm-c{transition:none;}}
 /* bouton Paramètres en haut du tableau de bord */
 .db-hero{position:relative;}
-.db-hero-prm{position:relative;z-index:2;display:inline-flex;align-items:center;gap:7px;margin-left:auto;margin-right:clamp(12px,24%,300px);height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer;flex:none;box-shadow:0 1px 2px rgba(15,23,42,.06);}
+.db-hero-acts{position:relative;z-index:2;display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:8px;margin-left:auto;margin-right:clamp(12px,19%,280px);}
+.db-hero-prm{position:relative;z-index:2;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;white-space:nowrap;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;flex:none;box-shadow:0 1px 2px rgba(15,23,42,.06);}
 .db-hero-prm:hover{border-color:var(--primary);color:var(--primary);}
 .db-hero-prm:focus-visible{outline:2px solid var(--primary);outline-offset:2px;}
-@media (max-width:760px){.db-hero-prm{margin-right:0;}.db-hero-prm span{display:none;}.db-hero-prm{width:40px;padding:0;justify-content:center;}}
+@media (max-width:760px){.db-hero-acts{margin-right:0;}.db-hero-prm span{display:none;}.db-hero-prm{width:40px;padding:0;justify-content:center;}}
+@media (min-width:761px) and (max-width:1280px){.db-hero-acts{margin-right:12px;}}
+@media (min-width:761px) and (max-width:1400px){.db-hero-acts{margin-right:12px;}.db-hero-prm{padding:0 10px;}}
+@media (min-width:761px) and (max-width:1100px){.db-hero-prm span{display:none;}.db-hero-prm{width:38px;padding:0;justify-content:center;}}
+@media (max-width:760px){.db-hero{flex-wrap:wrap;}.db-hero-acts{flex:1 0 100%;justify-content:flex-start;margin-left:0;}}
 
 </style>
 </head>
@@ -3957,7 +3962,10 @@ class SonebApp extends React.Component {
           h('div', { className: 'db-hero-t' },
             h('h1', null, 'Tableau de bord', h('span', null, ' – Exercice ' + D.Y)),
             h('p', null, 'Gestion commerciale · Ventes · Livraisons · Stocks · Encaissements')),
-          h('button', { type: 'button', className: 'db-hero-prm', onClick: () => this.setState({ module: 'parametres' }) }, this.icon('settings', { size: 18 }), h('span', null, 'Paramètres')),
+          h('div', { className: 'db-hero-acts' },
+            this.peutVoir('bonsLivraison') && h('button', { type: 'button', className: 'db-hero-prm', onClick: () => this.setState({ module: 'bonsLivraison' }) }, this.icon('truck', { size: 18 }), h('span', null, 'Bons de livraison')),
+            this.peutVoir('bonsCommande') && h('button', { type: 'button', className: 'db-hero-prm', onClick: () => this.setState({ module: 'bonsCommande' }) }, this.icon('cart', { size: 18 }), h('span', null, 'Bons de commande')),
+            h('button', { type: 'button', className: 'db-hero-prm', onClick: () => this.setState({ module: 'parametres' }) }, this.icon('settings', { size: 18 }), h('span', null, 'Paramètres'))),
           h('img', { className: 'db-hero-img', src: window.SONEB_ASSETS.bouteilles, alt: 'Gamme Mana Benichab : bouteilles et bonbonnes' })
         ),
         this.raccourcis(),
