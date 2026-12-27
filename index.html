@@ -624,6 +624,17 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
   .rc-plus{top:10px;right:10px;width:30px;height:30px;font-size:18px;}
 }
 
+/* Tableau de bord : graphique réduit + dernières factures */
+.db-duo{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start;}
+.db-duo .panel{min-width:0;}
+@media (max-width:1100px){.db-duo{grid-template-columns:minmax(0,1fr);}}
+.db-fac .tbl{width:100%;table-layout:fixed;}.db-fac .tbl th,.db-fac .tbl td{padding:9px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.db-fac .tbl th:nth-child(1){width:105px}.db-fac .tbl th:nth-child(2){width:92px}.db-fac .tbl th:nth-child(4){width:82px}.db-fac .tbl th:nth-child(5){width:92px}
+.db-fac-cl{}
+.db-fac-tr{cursor:pointer;} .db-fac-tr:hover td{background:var(--surface-2);}
+.db-fst{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap;}
+.db-fst.is-ok{background:#e6f6ef;color:#047857;} .db-fst.is-part{background:#fdf3e2;color:#b45309;} .db-fst.is-imp{background:#fdecec;color:#b91c1c;}
+
 </style>
 </head>
 <body>
@@ -3820,6 +3831,19 @@ class SonebApp extends React.Component {
       sous && h('text', { x: size / 2, y: size / 2 + 22, textAnchor: 'middle', className: 'donut-s' }, sous));
   }
 
+  dernieresFactures(go) {
+    const h = React.createElement, M = this.paiementsFactures();
+    const L = (this.state.ventes || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.numero || '').localeCompare(String(a.numero || ''))).slice(0, 6);
+    const st = v => { const x = M[v.id] || { regle: 0, reste: parseFloat(v.totalHT) || 0 }; return x.reste <= 0.004 ? ['Payée', 'is-ok'] : x.regle > 0.004 ? ['Partielle', 'is-part'] : ['Impayée', 'is-imp']; };
+    return h('section', { className: 'panel db-fac' },
+      h('div', { className: 'panel-h' }, h('h2', null, this.icon('receipt', { size: 18, color: 'var(--primary)' }), ' Dernières factures'), h('button', { className: 'lnk', onClick: () => go('factures') }, 'Voir tout →')),
+      L.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl db-tbl' },
+        h('thead', null, h('tr', null, ...['N° facture', 'Date', 'Client', 'Montant', 'Statut'].map(x => h('th', { key: x, className: x === 'Montant' ? 'r' : '' }, x)))),
+        h('tbody', null, ...L.map(v => { const [t, c] = st(v); return h('tr', { key: v.id, className: 'db-fac-tr', onClick: () => this.doPrint('facture', v), title: 'Imprimer la facture ' + (v.numero || '') },
+          h('td', null, h('strong', null, v.numero || '—')), h('td', null, this.fmtD(v.date)), h('td', { className: 'db-fac-cl' }, (this.gc(v.clientId) || {}).nom || '—'),
+          h('td', { className: 'r' }, this.fmt(v.totalHT)), h('td', null, h('span', { className: 'db-fst ' + c }, t))); }))))
+        : h('div', { className: 'empty' }, 'Aucune facture.'));
+  }
   // ── Accès rapides du tableau de bord ──
   raccourcis() {
     const h = React.createElement, s = this.state, f = v => this.fmt(Math.round(v)), C = window.SONEB_CLOUD, ro = !!(C && C.lectureSeule && C.lectureSeule());
@@ -3864,7 +3888,7 @@ class SonebApp extends React.Component {
 
     // Graphique barres + courbe
     const large = (s.vw || window.innerWidth) > 760;
-    const vw = s.vw || window.innerWidth, W = large ? Math.max(700, Math.min(1500, vw - (vw > 980 ? 340 : 80))) : 560, H = large ? 270 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
+    const vw = s.vw || window.innerWidth, duo = vw > 1100, W = duo ? Math.max(520, Math.min(900, Math.round((vw - 340) * 0.54))) : large ? Math.max(700, Math.min(1500, vw - (vw > 980 ? 340 : 80))) : 560, H = duo ? 230 : large ? 270 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
     const max = Math.max(1, ...D.mois.map(m => Math.max(m.ca, m.enc)));
     const stp = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / stp) * stp;
     const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
@@ -3925,21 +3949,12 @@ class SonebApp extends React.Component {
           kpi('k-green', 'credit-card', 'Encaissé', nb(D.enc), ' MRU', [chip(D.dEnc), h('span', { key: 'c' }, s.dashProduit ? 'tous produits' : compare)]),
           kpi('k-amber', 'hourglass', 'Reste à encaisser', nb(D.reste), ' MRU', [h('span', { key: 'n', className: 'kpi-chip is-warn' }, D.impayees + ' facture(s)'), h('span', { key: 'c' }, D.toutExo ? 'soldes clients' : 'non soldée(s)')]),
           kpi('k-violet', 'users', 'Clients actifs', String(D.actifs), null, [h('span', { key: 'n', className: 'kpi-chip is-up' }, '+' + D.nouveaux), h('span', { key: 'c' }, 'nouveau(x) en ' + moisCourt(D.to))])),
-        h('div', { className: 'db-row' },
-          h('section', { className: 'panel db-full' },
+        h('div', { className: 'db-duo' },
+          h('section', { className: 'panel' },
             h('div', { className: 'panel-h' }, h('h2', null, 'Évolution du chiffre d\'affaires et des encaissements'),
-              h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: '#1A4FE0', borderRadius: 9 } }), 'Chiffre d\'affaires'), h('span', null, h('i', { style: { background: '#2BB8EE', borderRadius: 9 } }), 'Encaissé'))),
-            chart)),
-
-        h('div', { className: 'db-row' },
-          h('section', { className: 'panel db-full' },
-            h('div', { className: 'panel-h' }, h('h2', null, this.icon('truck', { size: 18, color: 'var(--primary)' }), ' Dernières livraisons'), h('button', { className: 'lnk', onClick: () => go('bonsLivraison') }, 'Voir tout →')),
-            D.bls.length ? h('div', { className: 'tbl-wrap', style: { border: 0, borderRadius: 0 } }, h('table', { className: 'tbl db-tbl' },
-              h('thead', null, h('tr', null, ...['N° BL', 'Date', 'Client', 'Produit', 'Quantité', 'Statut'].map(x => h('th', { key: x, className: x === 'Quantité' ? 'r' : '' }, x)))),
-              h('tbody', null, ...D.bls.map(b => { const l0 = (b.lignes || []).find(l => l.produitId) || (b.lignes || [])[0] || {}; const q = (b.lignes || []).reduce((t, l) => t + (parseFloat(l.qte) || 0), 0);
-                return h('tr', { key: b.id }, h('td', null, b.numero), h('td', null, this.fmtD(b.date)), h('td', null, (this.gc(b.clientId) || {}).nom || '—'),
-                  h('td', null, l0.produitId ? this.courtProduit(this.gp(l0.produitId)) : (l0.designation || '—')), h('td', { className: 'r' }, this.fmt(q) + ' u'), h('td', null, statutBL(b))); }))))
-              : h('div', { className: 'empty' }, 'Aucun bon de livraison.')))
+              h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: '#1A4FE0', borderRadius: 9 } }), 'CA'), h('span', null, h('i', { style: { background: '#2BB8EE', borderRadius: 9 } }), 'Encaissé'))),
+            chart),
+          this.peutVoir('factures') && this.dernieresFactures(go))
       ));
   }
 
