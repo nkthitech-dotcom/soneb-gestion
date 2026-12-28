@@ -662,6 +662,30 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 @media (min-width:761px) and (max-width:1100px){.db-hero-prm span{display:none;}.db-hero-prm{width:38px;padding:0;justify-content:center;}}
 @media (max-width:760px){.db-hero{flex-wrap:wrap;}.db-hero-acts{flex:1 0 100%;justify-content:flex-start;margin-left:0;}}
 
+/* Graphique CA / encaissements */
+.db-ch-sum{display:flex;flex-wrap:wrap;gap:8px 28px;padding:2px 18px 6px;}
+.db-ch-it{display:flex;flex-direction:column;gap:2px;min-width:0;}
+.db-ch-l{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);font-weight:600;}
+.db-ch-v{font-size:20px;font-weight:800;color:var(--ink);letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+.db-ch-v small{font-size:13px;font-weight:600;color:var(--muted);}
+.db-ch-v.is-ok{color:#15803D;}.db-ch-v.is-warn{color:#B45309;}
+.k-ca,.k-enc{display:inline-block;flex:none;}
+.k-ca{width:10px;height:10px;border-radius:3px;background:linear-gradient(#3B7BFF,#1746D1);}
+.k-enc{width:14px;height:3px;border-radius:2px;background:#16A34A;}
+.db-chart .ax{font-size:13px;fill:var(--muted);font-variant-numeric:tabular-nums;}
+.db-chart .ax.on{fill:var(--primary);font-weight:800;}
+.db-guide{stroke:var(--primary);stroke-width:1;stroke-dasharray:3 4;opacity:.45;pointer-events:none;}
+.db-bar{transition:fill .15s;}
+.db-tip2{min-width:210px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 28px rgba(15,23,42,.14);pointer-events:none;}
+.db-tip2 b{display:block;font-size:13px;margin-bottom:6px;color:var(--ink);text-transform:capitalize;}
+.db-tip2 .tl{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);padding:2px 0;}
+.db-tip2 .tl strong{margin-left:auto;padding-left:12px;color:var(--ink);font-variant-numeric:tabular-nums;}
+.db-tip2 .tl-x{border-top:1px solid var(--line);margin-top:5px;padding-top:6px;}
+@media (max-width:600px){.db-ch-sum{gap:6px 18px;}.db-ch-v{font-size:17px;}}
+
+.db-tip2.is-bas{position:static;transform:none;margin:6px 4px 0;min-width:0;box-shadow:none;background:var(--surface-2,#f6f8fb);}
+@media (max-width:760px){.db-ch-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;padding:2px 14px 6px;}.db-ch-v{font-size:15px;}.db-ch-v small{font-size:13px;}.db-ch-l{font-size:13px;}}
+
 </style>
 </head>
 <body>
@@ -3915,32 +3939,54 @@ class SonebApp extends React.Component {
       h('select', { className: 'inp', value, onChange: e => onChange(e.target.value) }, ...opts.map(o => h('option', { key: o.v, value: o.v }, o.l))));
     const moisOpts = []; for (let m = 1; m <= 12; m++) { const k = D.Y + '-' + String(m).padStart(2, '0'); moisOpts.push({ v: k, l: this.moisLabel(k) }); }
 
-    // Graphique barres + courbe
-    const large = (s.vw || window.innerWidth) > 760;
-    const vw = s.vw || window.innerWidth, duo = vw > 1100, W = duo ? Math.max(520, Math.min(900, Math.round((vw - 340) * 0.54))) : large ? Math.max(700, Math.min(1500, vw - (vw > 980 ? 340 : 80))) : 560, H = duo ? 230 : large ? 270 : 230, L = 46, B = 26, T = 14, pw = W - L - 10, ph = H - B - T;
+    // Graphique : barres CA arrondies + courbe des encaissements lissée
+    const vw = s.vw || window.innerWidth, large = vw > 760, duo = vw > 1100;
+    const W = duo ? Math.max(520, Math.min(900, Math.round((vw - 340) * 0.54))) : large ? Math.max(700, Math.min(1500, vw - (vw > 980 ? 340 : 80))) : 560;
+    const H = duo ? 250 : large ? 280 : 240, L = 50, R = 12, B = 30, T = 16, pw = W - L - R, ph = H - B - T;
     const max = Math.max(1, ...D.mois.map(m => Math.max(m.ca, m.enc)));
-    const stp = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / stp) * stp;
-    const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(Math.round(n));
-    const cw = pw / D.mois.length, bw = Math.min(26, cw * 0.3), yv = v => T + ph - v / top * ph;
+    const nice = v => { const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; };
+    const pas = nice(max / 4), top = pas * Math.ceil(max * 1.04 / pas), ticks = []; for (let v = 0; v <= top + 1e-6; v += pas) ticks.push(v);
+    const short = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(Math.round(n));
+    const cw = pw / D.mois.length, bw = Math.max(8, Math.min(30, cw * 0.46)), yv = v => T + ph - Math.max(0, v) / top * ph, y0 = T + ph;
+    const cx = i => L + cw * i + cw / 2;
     const hov = s.dashHover != null && D.mois[s.dashHover] ? s.dashHover : (() => { for (let i = D.mois.length - 1; i >= 0; i--) if (D.mois[i].ca || D.mois[i].enc) return i; return D.mois.length - 1; })();
-    const pts = D.mois.map((m, i) => [L + cw * i + cw / 2 - bw / 2, yv(m.ca)]);
-    const hm = D.mois[hov], hx = L + cw * hov + cw / 2;
+    const bar = (x, y, w) => { const hgt = y0 - y; if (hgt <= 0.5) return 'M' + x + ',' + (y0 - 1.5) + 'h' + w + 'v1.5h' + (-w) + 'Z'; const r = Math.min(7, w / 2, hgt); return 'M' + x + ',' + y0 + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + y0 + 'Z'; };
+    // courbe monotone (sans dépassement sous zéro)
+    const P = D.mois.map((m, i) => [cx(i), yv(m.enc)]);
+    const lisse = pts => { const n = pts.length; if (n < 2) return pts.length ? 'M' + pts[0][0] + ',' + pts[0][1] : ''; const d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0]));
+      m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+      for (let i = 0; i < n - 1; i++) { if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; } const a = m[i] / d[i], c = m[i + 1] / d[i], q = a * a + c * c; if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * d[i]; m[i + 1] = t * c * d[i]; } }
+      let out = 'M' + pts[0][0] + ',' + pts[0][1]; for (let i = 0; i < n - 1; i++) { const dx = (pts[i + 1][0] - pts[i][0]) / 3; out += 'C' + (pts[i][0] + dx) + ',' + (pts[i][1] + m[i] * dx) + ' ' + (pts[i + 1][0] - dx) + ',' + (pts[i + 1][1] - m[i + 1] * dx) + ' ' + pts[i + 1][0] + ',' + pts[i + 1][1]; } return out; };
+    const ligne = lisse(P), aire = ligne + 'L' + P[P.length - 1][0] + ',' + y0 + 'L' + P[0][0] + ',' + y0 + 'Z';
+    const hm = D.mois[hov], hx = cx(hov);
+    const totCa = D.mois.reduce((t, m) => t + m.ca, 0), totEnc = D.mois.reduce((t, m) => t + m.enc, 0);
+    const taux = v => v.ca > 0 ? Math.round(v.enc / v.ca * 100) : null;
     const chart = h('div', { className: 'db-chart' },
       h('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': 'Chiffre d\'affaires et encaissements par mois', onMouseLeave: () => this.setState({ dashHover: null }) },
-        [0, 0.25, 0.5, 0.75, 1].map(t => h('g', { key: t }, h('line', { x1: L, x2: W - 10, y1: yv(top * t), y2: yv(top * t), stroke: 'var(--line)', strokeDasharray: t ? '3 4' : '' }),
-          h('text', { x: L - 8, y: yv(top * t) + 4, textAnchor: 'end', className: 'ax' }, short(top * t)))),
-        ...D.mois.map((m, i) => { const x = L + cw * i + cw / 2; return h('g', { key: m.k, onMouseEnter: () => this.setState({ dashHover: i }) },
-          h('rect', { x: L + cw * i, y: T, width: cw, height: ph, fill: i === hov ? 'rgba(26,79,224,.05)' : 'transparent' }),
-          h('rect', { x: x - bw - 1, y: yv(m.ca), width: bw, height: Math.max(0, T + ph - yv(m.ca)), rx: 3, fill: 'url(#gCa)' }),
-          h('rect', { x: x + 1, y: yv(m.enc), width: bw, height: Math.max(0, T + ph - yv(m.enc)), rx: 3, fill: 'url(#gEnc)' }),
-          h('text', { x, y: H - 6, textAnchor: 'middle', className: 'ax' + (i === hov ? ' on' : '') }, m.l)); }),
         h('defs', null,
-          h('linearGradient', { id: 'gCa', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#2563EB' }), h('stop', { offset: 1, stopColor: '#1238B8' })),
-          h('linearGradient', { id: 'gEnc', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#4FD1F5' }), h('stop', { offset: 1, stopColor: '#16A6DD' }))),
-        h('polyline', { points: pts.map(p => (p[0] + bw / 2) + ',' + p[1]).join(' '), fill: 'none', stroke: '#1238B8', strokeWidth: 2.5, strokeLinejoin: 'round', pointerEvents: 'none' }),
-        ...pts.map((p, i) => h('circle', { key: i, cx: p[0] + bw / 2, cy: p[1], r: i === hov ? 5.5 : 4, fill: '#fff', stroke: '#1238B8', strokeWidth: 2.5, pointerEvents: 'none' }))),
-      hm && h('div', { className: 'db-tip', style: { left: (hx / W * 100) + '%', top: Math.max(0, yv(Math.max(hm.ca, hm.enc)) / H * 100 - 30) + '%', transform: hx / W > 0.55 ? 'translateX(calc(-100% - 14px))' : 'translateX(14px)' } },
-        h('b', null, this.moisLabel(hm.k)), h('div', null, 'CA : ', h('strong', null, nb(hm.ca) + ' MRU')), h('div', null, 'Enc. : ', h('strong', null, nb(hm.enc) + ' MRU'))));
+          h('linearGradient', { id: 'gCaOn', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#3B7BFF' }), h('stop', { offset: 1, stopColor: '#1746D1' })),
+          h('linearGradient', { id: 'gCa', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#A9C4FF' }), h('stop', { offset: 1, stopColor: '#7FA4F7' })),
+          h('linearGradient', { id: 'gEncA', x1: 0, y1: 0, x2: 0, y2: 1 }, h('stop', { offset: 0, stopColor: '#16A34A', stopOpacity: 0.22 }), h('stop', { offset: 1, stopColor: '#16A34A', stopOpacity: 0 }))),
+        ticks.map(v => h('g', { key: v }, h('line', { x1: L, x2: W - R, y1: yv(v), y2: yv(v), stroke: v ? 'var(--line)' : 'var(--line-strong)', strokeWidth: 1, opacity: v ? 0.7 : 1 }),
+          h('text', { x: L - 10, y: yv(v) + 4, textAnchor: 'end', className: 'ax' }, short(v)))),
+        h('line', { x1: hx, x2: hx, y1: T, y2: y0, className: 'db-guide' }),
+        ...D.mois.map((m, i) => h('g', { key: m.k, onMouseEnter: () => this.setState({ dashHover: i }), style: { cursor: 'default' } },
+          h('rect', { x: L + cw * i, y: T, width: cw, height: ph + B, fill: 'transparent' }),
+          h('path', { d: bar(cx(i) - bw / 2, yv(m.ca), bw), fill: i === hov ? 'url(#gCaOn)' : 'url(#gCa)', className: 'db-bar' }),
+          h('text', { x: cx(i), y: H - 9, textAnchor: 'middle', className: 'ax' + (i === hov ? ' on' : '') }, m.l))),
+        h('path', { d: aire, fill: 'url(#gEncA)', pointerEvents: 'none' }),
+        h('path', { d: ligne, fill: 'none', stroke: '#16A34A', strokeWidth: 2.75, strokeLinecap: 'round', strokeLinejoin: 'round', pointerEvents: 'none' }),
+        h('circle', { cx: hx, cy: P[hov][1], r: 9, fill: '#16A34A', opacity: 0.15, pointerEvents: 'none' }),
+        h('circle', { cx: hx, cy: P[hov][1], r: 5, fill: '#fff', stroke: '#16A34A', strokeWidth: 2.75, pointerEvents: 'none' })),
+      hm && (!large || s.dashHover != null) && h('div', { className: 'db-tip db-tip2' + (large ? '' : ' is-bas'), style: large ? { left: (hx / W * 100) + '%', top: (T / H * 100) + '%', transform: hx / W > 0.55 ? 'translateX(calc(-100% - 14px))' : 'translateX(14px)' } : null },
+        h('b', null, this.moisLabel(hm.k)),
+        h('div', { className: 'tl' }, h('i', { className: 'k-ca' }), 'Chiffre d\'affaires', h('strong', null, nb(hm.ca) + ' MRU')),
+        h('div', { className: 'tl' }, h('i', { className: 'k-enc' }), 'Encaissé', h('strong', null, nb(hm.enc) + ' MRU')),
+        hm.ca > 0 && h('div', { className: 'tl tl-x' }, 'Reste ' + nb(Math.max(0, hm.ca - hm.enc)) + ' MRU', h('strong', null, taux(hm) + ' %'))));
+    const chartHead = h('div', { className: 'db-ch-sum' },
+      h('div', { className: 'db-ch-it' }, h('span', { className: 'db-ch-l' }, h('i', { className: 'k-ca' }), large ? 'Chiffre d\'affaires' : 'CA'), h('span', { className: 'db-ch-v' }, nb(totCa), h('small', null, ' MRU'))),
+      h('div', { className: 'db-ch-it' }, h('span', { className: 'db-ch-l' }, h('i', { className: 'k-enc' }), 'Encaissé'), h('span', { className: 'db-ch-v' }, nb(totEnc), h('small', null, ' MRU'))),
+      h('div', { className: 'db-ch-it' }, h('span', { className: 'db-ch-l' }, large ? 'Taux d\'encaissement' : 'Taux'), h('span', { className: 'db-ch-v' + (totCa && totEnc / totCa >= 0.8 ? ' is-ok' : ' is-warn') }, totCa ? Math.round(totEnc / totCa * 100) + ' %' : '—')));
 
     const tauxDispo = D.stock.length ? Math.round(D.dispo / D.stock.length * 100) : 0;
     const totU = D.unites.reduce((t, u) => t + u.q, 0);
@@ -3984,9 +4030,8 @@ class SonebApp extends React.Component {
           kpi('k-violet', 'users', 'Clients actifs', String(D.actifs), null, [h('span', { key: 'n', className: 'kpi-chip is-up' }, '+' + D.nouveaux), h('span', { key: 'c' }, 'nouveau(x) en ' + moisCourt(D.to))])),
         h('div', { className: 'db-duo' },
           h('section', { className: 'panel' },
-            h('div', { className: 'panel-h' }, h('h2', null, 'Évolution du chiffre d\'affaires et des encaissements'),
-              h('div', { className: 'legend' }, h('span', null, h('i', { style: { background: '#1A4FE0', borderRadius: 9 } }), 'CA'), h('span', null, h('i', { style: { background: '#2BB8EE', borderRadius: 9 } }), 'Encaissé'))),
-            chart),
+            h('div', { className: 'panel-h' }, h('h2', null, 'Évolution du chiffre d\'affaires et des encaissements')),
+            chartHead, chart),
           this.peutVoir('factures') && this.dernieresFactures(go))
       ));
   }
