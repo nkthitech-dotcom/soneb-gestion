@@ -686,6 +686,9 @@ button.dep-ville{font:inherit;font-size:13px;cursor:pointer}button.dep-ville:hov
 .db-tip2.is-bas{position:static;transform:none;margin:6px 4px 0;min-width:0;box-shadow:none;background:var(--surface-2,#f6f8fb);}
 @media (max-width:760px){.db-ch-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;padding:2px 14px 6px;}.db-ch-v{font-size:15px;}.db-ch-v small{font-size:13px;}.db-ch-l{font-size:13px;}}
 
+.nc-info{margin:0 0 12px;padding:10px 14px;border-radius:10px;font-size:13.5px;background:var(--primary-soft);color:var(--ink-2);border:1px solid var(--line);}
+.nc-info.is-on{background:#ECFDF3;border-color:#A7E3BF;color:#14532D;}
+
 </style>
 </head>
 <body>
@@ -1764,18 +1767,20 @@ class SonebApp extends React.Component {
   devisToFac(d) {
     if (!confirm('Convertir ce devis en facture client ?')) return;
     const s = this.state, p = s.parametres || {}, num = s.numFacture;
-    const numero = this.buildNum(p.facPrefixe || 'FAC', num, p.facPad || 4, p.facAnne);
+    const numero = this.numClientActif('facture') ? this.numClient('facture', d.clientId) : this.buildNum(p.facPrefixe || 'FAC', num, p.facPad || 4, p.facAnne);
     const fac = { id: this.uid(), numero, date: this.today(), clientId: d.clientId, objet: d.objet, poNum: String(d.poNum || '').trim(), devisRef: d.numero, lignes: d.lignes, totalHT: d.totalHT, statut: 'Impayé' };
     this.save({ ventes: [...s.ventes, fac], numFacture: num + 1, devis: s.devis.map(x => x.id === d.id ? { ...x, statut: 'Accepté' } : x) });
+    if (this.numClientActif('facture')) setTimeout(() => this.fixerCodeNum(d.clientId), 0);
     this.flash('success', 'Facture ' + fac.numero + ' créée depuis le devis ' + d.numero + (fac.poNum ? ' (PO ' + fac.poNum + ')' : ''));
   }
 
   factureToBL(fac) {
     if (!confirm('Créer un Bon de Livraison depuis la facture ' + fac.numero + ' ?')) return;
     const s = this.state, p = s.parametres || {};
-    const numero = this.buildNum(p.blPrefixe || 'BL', s.numBL, p.blPad || 4, p.blAnne);
+    const numero = this.numClientActif('bl') ? this.numClient('bl', fac.clientId) : this.buildNum(p.blPrefixe || 'BL', s.numBL, p.blPad || 4, p.blAnne);
     const bl = { id: this.uid(), numero, date: this.dateISO(fac.dateLivraison) || this.today(), clientId: fac.clientId, objet: fac.objet, poNum: String(fac.poNum || '').trim(), facRef: fac.numero, magasinId: fac.magasinId || 'principal', lignes: fac.lignes || [], totalHT: fac.totalHT, statut: 'En cours' };
     this.save({ bonsLivraison: [...s.bonsLivraison, bl], numBL: s.numBL + 1 });
+    if (this.numClientActif('bl')) setTimeout(() => this.fixerCodeNum(fac.clientId), 0);
     this.flash('success', 'BL N° ' + numero + ' créé' + (bl.poNum ? ' avec le PO ' + bl.poNum : ' (la facture n\'a pas de PO : vous pouvez l\'ajouter sur le BL)'));
     this.setState({ module: 'bonsLivraison' });
   }
@@ -1814,8 +1819,76 @@ class SonebApp extends React.Component {
       const tot = parseFloat(data.totalHT) || 0, q = parseFloat(data.qteEntree) || 0, pr = this.gp(data.produitId);
       lignes = [pr && q > 0 ? { produitId: pr.id, designation: pr.designation, qte: q, pu: Math.round(tot / q * 100) / 100, pt: tot } : { produitId: '', designation: data.objet || 'Facture ' + (data.numero || ''), qte: 1, pu: tot, pt: tot }];
     }
-    this.setState({ objetLibre: false, modal: { type }, form: { date: this.today(), numero: data.numero || this.numAuto(type), magasinId: this.magDefaut(), ...data }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
+    const parCli = !data.id && !data.numero && this.numClientActif(type);
+    const numAuto = parCli ? (data.clientId ? this.numClient(type, data.clientId) : '') : null;
+    this.setState({ objetLibre: false, modal: { type }, numAutoForm: numAuto, form: { date: this.today(), magasinId: this.magDefaut(), ...data, numero: data.numero || (parCli ? numAuto : this.numAuto(type)) }, editId: data.id || null, formLignes: lignes || [{ produitId: '', designation: '', qte: 1, pu: 0, pt: 0 }] });
   }
+
+  // ── Numérotation propre à chaque client (factures et bons de livraison) ──
+  numClientDes() { const p = this.state.parametres || {}; return parseInt(p.numParClientDes, 10) || 2027; }
+  numClientActif(type) {
+    const p = this.state.parametres || {}, y = this.state.exercice || new Date().getFullYear();
+    return (type === 'facture' || type === 'bl') && p.numParClient !== false && y >= this.numClientDes();
+  }
+  codeNumAuto(c) {
+    const sans = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const nom = sans(c && c.nom);
+    const avant = nom.split(/\s+-\s+/)[0].replace(/[^A-Z0-9]/g, '');
+    if (nom.includes(' - ') && avant.length >= 2 && avant.length <= 6) return avant;
+    const vide = new Set(['SARL', 'SA', 'SAS', 'SUARL', 'ETS', 'ETABLISSEMENT', 'ETABLISSEMENTS', 'LA', 'LE', 'LES', 'DE', 'DU', 'DES', 'ET', 'D', 'L', 'EN', 'AU', 'AUX']);
+    const mots = nom.replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(m => m && !vide.has(m));
+    if (!mots.length) return 'CLI';
+    if (mots.length === 1) return mots[0].slice(0, 4);
+    if (mots.length === 2) return mots[0][0] + mots[1].slice(0, 2);
+    return mots.map(m => m[0]).join('').slice(0, 4);
+  }
+  codesNum() {
+    const L = this.state.clients || [];
+    if (this._codesNum && this._codesNum.L === L) return this._codesNum.m;
+    const m = {}, pris = new Set(), net = c => String((c && c.codeNum) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    L.forEach(c => { const v = net(c); if (v) { m[c.id] = v; pris.add(v); } });
+    L.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach(c => {
+      if (m[c.id]) return; const b = this.codeNumAuto(c); let v = b, i = 2; while (pris.has(v)) v = b + (i++); m[c.id] = v; pris.add(v); });
+    this._codesNum = { L, m }; return m;
+  }
+  codeNumClient(c) {
+    if (!c) return 'CLI';
+    return this.codesNum()[c.id] || String(c.codeNum || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || this.codeNumAuto(c);
+  }
+  fixerCodeNum(clientId) {
+    const c = this.gc(clientId); if (!c || c.codeNum) return;
+    const code = this.codeNumClient(c);
+    this.save({ clients: (this.state.clients || []).map(x => x.id === c.id ? { ...x, codeNum: code } : x) });
+  }
+  numClient(type, clientId, pris) {
+    const s = this.state, p = s.parametres || {}, c = this.gc(clientId);
+    const k = type === 'bl' ? 'bl' : 'fac', pre = String(p[k + 'Prefixe'] || (type === 'bl' ? 'BL' : 'FAC')).trim();
+    const y = s.exercice || new Date().getFullYear(), pad = parseInt(p[k + 'Pad'], 10) || 4;
+    const base = (pre ? pre + '-' : '') + this.codeNumClient(c) + '-';
+    const docs = s[type === 'bl' ? 'bonsLivraison' : 'ventes'] || [];
+    const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('^' + esc(base) + '(\\d+)/' + y + '$');
+    const deja = new Set(docs.map(d => String(d.numero || '').trim()));
+    if (pris) pris.forEach(x => deja.add(x));
+    let n = 0; deja.forEach(x => { const m = re.exec(x); if (m) n = Math.max(n, parseInt(m[1], 10)); });
+    let num; do { n++; num = base + String(n).padStart(pad, '0') + '/' + y; } while (deja.has(num));
+    return num;
+  }
+  uf(k, v) {
+    const s = this.state, t = (s.modal || {}).type, f = { ...s.form, [k]: v };
+    if (k === 'clientId' && !s.editId && this.numClientActif(t) && (!s.form.numero || s.form.numero === s.numAutoForm)) {
+      const n = v ? this.numClient(t, v) : '';
+      f.numero = n; return this.setState({ form: f, numAutoForm: n });
+    }
+    this.setState({ form: f });
+  }
+  numAvantSave(type) {
+    const s = this.state, f = s.form || {};
+    if (s.editId || !f.clientId || !this.numClientActif(type)) return;
+    if (!String(f.numero || '').trim() || f.numero === s.numAutoForm) this.state.form = { ...f, numero: this.numClient(type, f.clientId) };
+  }
+  saveFacture() { const c = (this.state.form || {}).clientId, on = this.numClientActif('facture'); this.numAvantSave('facture'); const r = this.saveFactureBase(); if (on && c) setTimeout(() => this.fixerCodeNum(c), 0); return r; }
+  saveBL() { const c = (this.state.form || {}).clientId, on = this.numClientActif('bl'); this.numAvantSave('bl'); const r = this.saveBLBase(); if (on && c) setTimeout(() => this.fixerCodeNum(c), 0); return r; }
 
   lignesSaisies() {
     return (this.state.formLignes || []).filter(l => l.produitId || String(l.designation || '').trim() || parseFloat(l.pt)).map(l => ({ ...l, qte: parseFloat(l.qte) || 0, pu: parseFloat(l.pu) || 0, pt: parseFloat(l.pt) || 0 }));
@@ -3748,7 +3821,7 @@ class SonebApp extends React.Component {
     const p = s.parametres || {}, k = { facture: 'fac', devis: 'dev', bl: 'bl', avoir: 'av', ff: 'ff', bc: 'bc' }[T[0]];
     const pris = new Set((s[d.collection] || []).map(x => String(x.numero || '').trim()));
     miens.forEach(x => {
-      let n; do { n = this.buildNum(p[k + 'Prefixe'] || k.toUpperCase(), cpt++, p[k + 'Pad'] || 4, p[k + 'Anne']); } while (pris.has(n));
+      let n; if (this.numClientActif(T[0]) && x.clientId) n = this.numClient(T[0], x.clientId, pris); else do { n = this.buildNum(p[k + 'Prefixe'] || k.toUpperCase(), cpt++, p[k + 'Pad'] || 4, p[k + 'Anne']); } while (pris.has(n));
       pris.add(n); nouv[x.id] = n;
     });
     const liste = miens.map(x => d.numero + ' → ' + nouv[x.id]).join('\n');
@@ -4141,6 +4214,7 @@ class SonebApp extends React.Component {
               : 'Clôturer l\'exercice ' + cloud.exercice + ' et ouvrir ' + (cloud.exercice + 1),
             () => this.cloturerExercice(), { background: 'var(--primary)', color: 'white' }))
       ),
+      this.rNumParClient(),
       h('section', { className: 'card' },
         h('h2', null, 'Base de données'),
         h('p', { className: 'lead' }, 'Toutes les données sont enregistrées dans Supabase au fil de la saisie. Le bouton « Sauvegarder » du menu télécharge en plus une copie complète au format JSON.'),
@@ -4282,10 +4356,46 @@ class SonebApp extends React.Component {
           this.btn(tousOuverts ? 'Tout replier' : 'Tout ouvrir', () => this.setState({ prmOuverts: tousOuverts ? {} : Object.fromEntries(titres.map(t => [t, true])) }), { background: 'var(--surface)' })),
         ...plies.map(x => x.el)));
   }
+  rNumParClient() {
+    const h = React.createElement, s = this.state, p = s.parametres || {}, C = window.SONEB_CLOUD;
+    const ro = !!(C && ((C.lectureSeule && C.lectureSeule()) || (C.readOnly && C.readOnly())));
+    const actif = p.numParClient !== false, des = this.numClientDes(), y = s.exercice || new Date().getFullYear();
+    const setP = o => this.save({ parametres: { ...(s.parametres || {}), ...o } });
+    const clients = (s.clients || []).slice().sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr'));
+    const compte = {}; clients.forEach(c => { const k = this.codeNumClient(c); compte[k] = (compte[k] || 0) + 1; });
+    const majCode = (c, v) => { const code = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (code === String(c.codeNum || '')) return;
+      if (code && clients.some(x => x.id !== c.id && this.codeNumClient(x) === code)) { this.flash('error', 'Le code ' + code + ' est déjà utilisé par un autre client'); this.setState({}); return; } this.save({ clients: (s.clients || []).map(x => x.id === c.id ? { ...x, codeNum: code } : x) }); };
+    const exemple = clients[0] ? this.numClient('facture', clients[0].id) : 'FAC-CNA-0001/' + des;
+    const enVigueur = actif && y >= des;
+    return h('section', { className: 'card' },
+      h('h2', null, 'Numérotation par client'),
+      h('p', { className: 'lead' }, 'Chaque client a sa propre suite de numéros pour ses factures et ses bons de livraison : la première facture de chaque client de l\'année porte le n° 0001. Le code du client est dans le numéro, pour que deux clients n\'aient jamais le même numéro.'),
+      h('label', { className: 'chk', style: { display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, margin: '4px 0 12px' } },
+        h('input', { type: 'checkbox', checked: actif, disabled: ro, onChange: e => setP({ numParClient: e.target.checked }) }),
+        'Numérotation propre à chaque client à partir de l\'exercice',
+        h('select', { className: 'inp', style: { width: 100 }, value: String(des), disabled: ro || !actif, onChange: e => setP({ numParClientDes: parseInt(e.target.value, 10) }) },
+          ...[2026, 2027, 2028, 2029, 2030].map(a => h('option', { key: a, value: a }, a)))),
+      h('div', { className: 'nc-info' + (enVigueur ? ' is-on' : '') },
+        enVigueur ? 'En vigueur pour l\'exercice ' + y + '. Exemple : ' + exemple + ' (facture) et ' + (clients[0] ? this.numClient('bl', clients[0].id) : 'BL-CNA-0001/' + des) + ' (bon de livraison).'
+          : actif ? 'L\'exercice affiché (' + y + ') garde la numérotation habituelle. La numérotation par client commencera avec l\'exercice ' + des + '.' : 'Désactivée : les factures et les BL suivent une seule numérotation pour tous les clients.'),
+      actif && this.tbl([
+        { l: 'Client', fn: c => c.nom },
+        { l: 'Code dans le numéro', fn: c => { const k = this.codeNumClient(c); return h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+            h('input', { key: c.id + ':' + k, className: 'inp mono', style: { width: 110, textTransform: 'uppercase' }, defaultValue: k, disabled: ro, maxLength: 8, 'aria-label': 'Code de ' + c.nom, onBlur: e => majCode(c, e.target.value), onKeyDown: e => { if (e.key === 'Enter') e.target.blur(); } }),
+            compte[k] > 1 && this.badge('Code en double', 'red')); } },
+        { l: enVigueur ? 'Prochaine facture' : 'Première facture ' + des, fn: c => h('span', { className: 'mono' }, enVigueur ? this.numClient('facture', c.id) : this.numClientExemple('facture', c, des)) },
+        { l: enVigueur ? 'Prochain BL' : 'Premier BL ' + des, fn: c => h('span', { className: 'mono' }, enVigueur ? this.numClient('bl', c.id) : this.numClientExemple('bl', c, des)) }
+      ], clients));
+  }
+  numClientExemple(type, c, y) {
+    const p = this.state.parametres || {}, k = type === 'bl' ? 'bl' : 'fac', pre = String(p[k + 'Prefixe'] || (type === 'bl' ? 'BL' : 'FAC')).trim();
+    return (pre ? pre + '-' : '') + this.codeNumClient(c) + '-' + '1'.padStart(parseInt(p[k + 'Pad'], 10) || 4, '0') + '/' + y;
+  }
   resumeParam(t) {
     const s = this.state, p = s.parametres || {}, c = window.SONEB_CLOUD, cl = s.cloud || {}, n = (k, l) => k + ' ' + l + (k > 1 ? 's' : '');
     const T = String(t).toLowerCase();
     if (T.includes('société')) return [p.societe, p.telephone, p.nif ? 'NIF ' + p.nif : ''].filter(Boolean).join(' · ') || 'À compléter';
+    if (T.includes('numérotation par client')) { const p = this.state.parametres || {}; return p.numParClient === false ? 'Désactivée' : 'Chaque client a sa numérotation dès ' + this.numClientDes() + ' · ' + (this.state.clients || []).length + ' clients'; }
     if (T.includes('numérotation')) return 'Prochaine facture ' + this.numAuto('facture') + ' · BL ' + this.numAuto('bl') + ' · devis ' + this.numAuto('devis');
     if (T.includes('exercice')) { const ex = (cl.exercices || []).find(e => String(e.annee) === String(cl.exercice || s.exercice)) || {}; return 'Exercice ' + (cl.exercice || s.exercice || '') + (ex.statut === 'clos' ? ' (clôturé)' : ' (ouvert)') + ' · ' + n((cl.exercices || []).length || 1, 'exercice'); }
     if (T.includes('base de données')) { const E = this.etatSync(); return E.net + ' · ' + E.sync; }
@@ -5227,7 +5337,6 @@ class SonebApp extends React.Component {
   // MODAL
   openFrm(type, data) { this.setState({modal:{type},form:{date:this.today(),...data},editId:data.id||null,formLignes:[]}); }
   closeFrm() { this.setState({modal:null,form:{},formLignes:[],editId:null}); }
-  uf(k,v) { this.setState({form:{...this.state.form,[k]:v}}); }
   addLigne(){ this.setState({formLignes:[...this.state.formLignes,{produitId:'',designation:'',qte:1,pu:0,pt:0}]}); }
   rmLigne(i){ const ls=this.state.formLignes.filter((_,j)=>j!==i); this.setState({formLignes:ls.length?ls:[{produitId:'',designation:'',qte:1,pu:0,pt:0}]}); }
   getTotal(){ return this.state.formLignes.reduce((s,l)=>s+(parseFloat(l.pt)||0),0); }
@@ -5235,7 +5344,7 @@ class SonebApp extends React.Component {
   saveClient(){ const {form,editId,clients}=this.state; if(!form.nom) return this.flash('error','Le nom est requis'); const code=form.code||'CLI-'+this.pad(clients.length+1,3); const rec={...form,code}; this.save({clients:editId?clients.map(c=>c.id===editId?{...rec,id:editId}:c):[...clients,{...rec,id:this.uid()}]}); this.closeFrm(); this.flash('success','Client enregistré'); }
   saveFourn(){ const {form,editId,fournisseurs}=this.state; if(!form.nom) return this.flash('error','Le nom est requis'); const code=form.code||'FRN-'+this.pad(fournisseurs.length+1,3); const rec={...form,code}; this.save({fournisseurs:editId?fournisseurs.map(f=>f.id===editId?{...rec,id:editId}:f):[...fournisseurs,{...rec,id:this.uid()}]}); this.closeFrm(); this.flash('success','Fournisseur enregistré'); }
   saveDevis(){ const {form,formLignes,devis,numDevis,editId,parametres:p={}}=this.state; if(!form.clientId) return this.flash('error','Veuillez sélectionner un client'); const totalHT=this.getTotal(); const numero=form.numero||this.buildNum(p.devPrefixe||'DEV',numDevis,p.devPad||4,p.devAnne); const rec={...form,lignes:formLignes,totalHT,numero}; this.save({devis:editId?devis.map(d=>d.id===editId?{...rec,id:editId}:d):[...devis,{...rec,id:this.uid(),statut:'En attente'}],...(editId?{}:{numDevis:numDevis+1})}); this.closeFrm(); this.flash('success','Devis enregistré'); }
-  saveFacture(){
+  saveFactureBase(){
     const {form,formLignes,ventes,numFacture,editId,stockMouvements}=this.state;
     if(!form.clientId) return this.flash('error','Veuillez sélectionner un client');
     const p=this.state.parametres||{}; const totalHT=this.getTotal(); const numero=form.numero||this.buildNum(p.facPrefixe||'FAC',numFacture,p.facPad||4,p.facAnne);
@@ -5249,7 +5358,7 @@ class SonebApp extends React.Component {
     this.save(upd); this.closeFrm();
     this.flash('success','Facture enregistrée'+(upd.stockMouvements?' + '+formLignes.filter(l=>l.produitId).length+' sortie(s) stock auto':''));
   }
-  saveBL(){
+  saveBLBase(){
     const {form,formLignes,bonsLivraison,numBL,editId}=this.state;
     if(!form.clientId) return this.flash('error','Veuillez sélectionner un client');
     const p=this.state.parametres||{}; const totalHT=this.getTotal(); const numero=form.numero||this.buildNum(p.blPrefixe||'BL',numBL,p.blPad||4,p.blAnne);
