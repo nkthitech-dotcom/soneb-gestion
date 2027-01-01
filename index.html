@@ -3163,11 +3163,14 @@ class SonebApp extends React.Component {
 
   // ── Magasins de stockage ──
   magasins() {
-    const L = (this.state.parametres || {}).magasins;
-    return Array.isArray(L) && L.length ? L : [{ id: 'principal', nom: 'Magasin principal', responsable: '' }, { id: 'sidi', nom: 'Magasin Sidi', responsable: 'Sidi' }];
+    const p = this.state.parametres || {}, L = p.magasins;
+    const base = Array.isArray(L) && L.length ? L : [{ id: 'principal', nom: 'Magasin principal', responsable: '' }, { id: 'sidi', nom: 'Magasin Sidi', responsable: 'Sidi' }];
+    if (p.usineRetiree || base.some(m => m.id === 'usine')) return base;
+    if (!this._magUsine || this._magUsine.base !== base) this._magUsine = { base, L: [...base, { id: 'usine', nom: 'Usine', responsable: '' }] };
+    return this._magUsine.L;
   }
   magNom(id) { const m = this.magasins().find(x => x.id === (id || 'principal')); return m ? m.nom : (id || 'Magasin principal'); }
-  saveMagasins(L) { this.save({ parametres: { ...(this.state.parametres || {}), magasins: L } }); }
+  saveMagasins(L) { const p = this.state.parametres || {}; this.save({ parametres: { ...p, magasins: L, usineRetiree: p.usineRetiree || !L.some(m => m.id === 'usine') } }); }
   // magasins que ce compte peut suivre (tous, sauf si ses droits en limitent la liste)
   restreintMag() { const c = window.SONEB_CLOUD, d = c && c.role !== 'admin' && c.droits; return !!(d && Array.isArray(d.magasins) && d.magasins.length); }
   magasinsVus() { const L = this.magasins(); if (!this.restreintMag()) return L; const ids = window.SONEB_CLOUD.droits.magasins; return L.filter(m => ids.indexOf(m.id) >= 0); }
