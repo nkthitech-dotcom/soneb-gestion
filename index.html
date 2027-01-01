@@ -4459,7 +4459,7 @@ class SonebApp extends React.Component {
   docSigCss() {
     return '.sgs{display:flex;justify-content:space-between;gap:28px;margin-top:22px;page-break-inside:avoid;break-inside:avoid;}'
       + '.sg{flex:1;border:1px solid #000;border-radius:6px;overflow:hidden;}.sg-t{background:#000;color:#fff;font-weight:700;font-size:14px;padding:6px 12px;}'
-      + '.sg-z{height:160px;display:flex;align-items:center;justify-content:center;padding:6px;}.sg-z>div{width:auto !important;max-width:100%;}.sg-z img{max-height:148px;max-width:100%;width:auto !important;height:auto;}'
+      + '.sg-z{height:192px;display:flex;align-items:center;justify-content:center;padding:6px;}.sg-z>div{width:auto !important;max-width:100%;}.sg-z img{max-height:180px;max-width:100%;width:auto !important;height:auto;}'
       + '.sg-l{border-top:1px solid #000;padding:5px 12px;font-size:13px;}';
   }
   docSig(t) { return '<div class="sg"><div class="sg-t">' + t + '</div><div class="sg-z">' + (t === 'SONEB' ? this.cachetBloc() : '') + '</div></div>'; }
@@ -4505,7 +4505,7 @@ class SonebApp extends React.Component {
       return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>' + titre + ' ' + e(doc.numero) + '</title><style>' + this.docCss()
         + '.sgs{display:flex;justify-content:space-between;gap:28px;margin-top:22px;page-break-inside:avoid;break-inside:avoid;}'
         + '.sg{flex:1;border:1px solid #000;border-radius:6px;overflow:hidden;}.sg-t{background:#000;color:#fff;font-weight:700;font-size:14px;padding:6px 12px;}'
-        + '.sg-z{height:160px;display:flex;align-items:center;justify-content:center;padding:6px;}.sg-z>div{width:auto !important;max-width:100%;}.sg-z img{max-height:148px;max-width:100%;width:auto !important;height:auto;}.sg-l{border-top:1px solid #000;padding:5px 12px;font-size:13px;}'
+        + '.sg-z{height:192px;display:flex;align-items:center;justify-content:center;padding:6px;}.sg-z>div{width:auto !important;max-width:100%;}.sg-z img{max-height:180px;max-width:100%;width:auto !important;height:auto;}.sg-l{border-top:1px solid #000;padding:5px 12px;font-size:13px;}'
         + '</style></head><body>' + this.sonebHdr()
         + '<div class="pg"><div class="top">' + this.docPartie('Fournisseur', tiers)
         + '<div class="ttl"><div class="lieu">Nouakchott, le ' + this.fmtD(doc.date) + '</div>' + this.titreDoc(titre, { ...doc, poNum: '' }, haut) + '</div></div>'
@@ -4561,9 +4561,9 @@ class SonebApp extends React.Component {
 
   cachetBloc() {
     const img = this.state.cachet
-      ? '<img src="' + this.state.cachet + '" alt="Cachet SONEB" style="display:block;width:320px;height:auto;">'
+      ? '<img src="' + this.state.cachet + '" alt="Cachet SONEB" style="display:block;width:385px;max-width:100%;height:auto;">'
       : '';
-    return '<div style="width:330px;display:flex;justify-content:center;page-break-inside:avoid;break-inside:avoid;">' + img + '</div>';
+    return '<div style="width:395px;max-width:100%;display:flex;justify-content:center;page-break-inside:avoid;break-inside:avoid;">' + img + '</div>';
   }
 
   choisirImage(key, opts) {
